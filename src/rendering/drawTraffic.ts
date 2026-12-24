@@ -1,7 +1,11 @@
+import { createRandom } from '../city/random';
 import { LANE_WIDTH, type City, type Rect } from '../city/types';
 import type { SimulationResult } from '../simulation/types';
 import type { OverlayLayer } from './overlay';
+import { createCarMotion } from './traffic/carMotion';
 import { congestionColor } from './traffic/congestionColor';
+import { drawCars } from './traffic/drawCars';
+import { buildLanes } from './traffic/lanes';
 import { findRoadSides, move, rightOf, type RoadSide } from './traffic/roadSides';
 
 /** Strong when zoomed out and streets are thin, then lighter so lane markings show through. */
@@ -49,7 +53,24 @@ function roadSideRect({ start, heading, length, laneCount }: RoadSide): Rect {
   };
 }
 
-/** Stub: Track C draws moving cars here. Drawn over bus routes. */
-export function createCarLayer(_city: City): OverlayLayer {
-  return () => {};
+/** Longest step the cars take at once, so they don't leap ahead after the page was hidden. */
+const MAX_STEP_SECONDS = 0.1;
+const CAR_SEED = 11;
+
+/** Draws cars to match each street's traffic. They are decoration. Drawn over bus routes. */
+export function createCarLayer(city: City): OverlayLayer {
+  const motion = createCarMotion(buildLanes(findRoadSides(city)), createRandom(CAR_SEED));
+  let shownTraffic: SimulationResult['traffic'] | null = null;
+  let lastTime: number | null = null;
+
+  return (ctx, { simulation }, { time, view, zoom }) => {
+    if (simulation.traffic !== shownTraffic) {
+      shownTraffic = simulation.traffic;
+      motion.setTraffic(simulation.traffic);
+    }
+    const elapsed = lastTime === null ? 0 : (time - lastTime) / 1000;
+    lastTime = time;
+    motion.step(Math.min(elapsed, MAX_STEP_SECONDS));
+    drawCars(ctx, motion, view, zoom);
+  };
 }
