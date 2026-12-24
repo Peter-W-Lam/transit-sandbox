@@ -1,1 +1,160 @@
-/* Track B: styles for the bus panel. */
+.bus-panel {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  box-sizing: border-box;
+  width: 264px;
+  max-height: calc(100% - 32px);
+  padding: 14px;
+  overflow-y: auto;
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: 0 2px 14px rgb(30 36 50 / 25%);
+  color: #23262d;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.bus-panel [hidden] {
+  display: none;
+}
+
+.bus-panel h2,
+.bus-panel h3,
+.bus-panel p,
+.bus-panel ul {
+  margin: 0;
+  padding: 0;
+}
+
+.bus-panel h2 {
+  font-size: 16px;
+}
+
+.bus-panel h3 {
+  font-size: 14px;
+}
+
+.bus-panel .bus-lines {
+  margin: 8px 0 12px;
+  list-style: none;
+}
+
+.bus-empty,
+.bus-hint,
+.bus-line-facts {
+  color: #5d6370;
+}
+
+.bus-panel button {
+  padding: 6px 12px;
+  border: 1px solid #cdd1d8;
+  border-radius: 7px;
+  background: #ffffff;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.bus-panel button:hover {
+  background: #f1f3f6;
+}
+
+.bus-panel button:focus-visible {
+  outline: 2px solid #1d5fd6;
+  outline-offset: 1px;
+}
+
+.bus-panel button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.bus-panel button.primary {
+  border-color: #23262d;
+  background: #23262d;
+  color: #ffffff;
+}
+
+.bus-panel button.primary:hover:enabled {
+  background: #3b404b;
+}
+
+.bus-panel button.danger {
+  border-color: #b3261e;
+  background: #b3261e;
+  color: #ffffff;
+}
+
+.bus-panel button.bus-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border-color: transparent;
+  text-align: left;
+}
+
+.bus-panel button.bus-line[aria-pressed='true'] {
+  background: #e9ecf1;
+}
+
+.bus-swatch {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+}
+
+.bus-line-name {
+  flex: 1;
+  font-weight: 600;
+}
+
+.bus-line-facts {
+  font-size: 13px;
+}
+
+.bus-details {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid #e2e5ea;
+}
+
+.bus-panel .bus-hint {
+  margin-top: 4px;
+  font-size: 13px;
+}
+
+.bus-count {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.bus-count span {
+  flex: 1;
+}
+
+.bus-count output {
+  min-width: 20px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.bus-panel .bus-count button {
+  padding: 4px 11px;
+}
+
+.bus-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.bus-actions .primary,
+.bus-actions .danger {
+  margin-left: auto;
+}
