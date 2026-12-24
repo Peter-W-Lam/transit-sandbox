@@ -4,7 +4,7 @@ import { generateCommuters } from '../city/generateCommuters';
 import { createPathFinder, drivingSeconds } from './drivingPaths';
 import { createRoadNetwork, lotAddress } from './roadNetwork';
 import { simulate } from './simulate';
-import { CARS_PER_COMMUTER } from './tuning';
+import { CARS_PER_COMMUTER, PARKING_MINUTES } from './tuning';
 import type { LaneTraffic } from './types';
 
 // What the rest of the game relies on, whatever happens inside the simulation.
@@ -86,7 +86,8 @@ describe('congestion', () => {
       const work = lotAddress(city, city.lots[workLotId]);
       const quickest = drivingSeconds(findPath(home, work, laneSeconds)!, laneSeconds);
       // Some slack, because switching would add this commuter's own car to the new streets.
-      expect(trips[id].minutes * 60).toBeLessThan(quickest * 1.1);
+      const seconds = (trips[id].minutes - PARKING_MINUTES) * 60;
+      expect(seconds).toBeLessThan(quickest * 1.1);
     });
   });
 });
