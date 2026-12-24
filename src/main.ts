@@ -1,7 +1,7 @@
 import { generateCity } from './city/generateCity';
 import { fitCity, keepInBounds, pan, zoomAt, type Camera, type Viewport } from './rendering/camera';
 import { attachCameraInput } from './rendering/cameraInput';
-import { drawCity } from './rendering/drawCity';
+import { createCityPainter } from './rendering/drawCity';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game');
 const ctx = canvas?.getContext('2d');
@@ -11,6 +11,7 @@ start(canvas, ctx);
 
 function start(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D): void {
   const city = generateCity();
+  const paintCity = createCityPainter(city);
   let viewport: Viewport = { width: window.innerWidth, height: window.innerHeight };
   let camera: Camera = fitCity(city.bounds, viewport);
   let frameRequested = false;
@@ -21,7 +22,7 @@ function start(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D): void {
     frameRequested = true;
     requestAnimationFrame(() => {
       frameRequested = false;
-      drawCity(ctx, city, camera, viewport, window.devicePixelRatio);
+      paintCity(ctx, camera, viewport, window.devicePixelRatio);
     });
   }
 

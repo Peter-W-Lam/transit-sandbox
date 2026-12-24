@@ -1,11 +1,9 @@
 import { LANE_WIDTH, type City, type Intersection, type RoadSegment } from '../city/types';
+import type { DrawingContext } from './drawCity';
 import { palette } from './palette';
 
 const CROSSWALK = { gapFromCorner: 1.2, length: 3, stripe: 0.6 };
 const STOP_LINE_OFFSET = CROSSWALK.gapFromCorner + CROSSWALK.length + 1;
-
-/** Below this zoom, lane markings are too thin to read and only add noise. */
-const MARKINGS_MIN_ZOOM = 1.3;
 
 /** Streets meeting at an intersection, and the size of the asphalt box where they cross. */
 interface Junction {
@@ -23,11 +21,11 @@ interface Junction {
 const roadwayOf = (segment: RoadSegment) => segment.carLanes * LANE_WIDTH;
 const isArterial = (segment: RoadSegment) => segment.carLanes > 2;
 
-export function drawRoads(ctx: CanvasRenderingContext2D, city: City, zoom: number): void {
+export function drawRoads(ctx: DrawingContext, city: City): void {
   const junctions = findJunctions(city);
   drawSidewalks(ctx, city, junctions);
   drawAsphalt(ctx, city, junctions);
-  if (zoom >= MARKINGS_MIN_ZOOM) drawMarkings(ctx, city, junctions);
+  drawMarkings(ctx, city, junctions);
 }
 
 function findJunctions(city: City): Junction[] {
@@ -55,7 +53,7 @@ function findJunctions(city: City): Junction[] {
 
 /** Adds a strip centered on the segment, running from intersection center to center. */
 function addStrip(
-  ctx: CanvasRenderingContext2D,
+  ctx: DrawingContext,
   city: City,
   segment: RoadSegment,
   width: number,
@@ -68,7 +66,7 @@ function addStrip(
   }
 }
 
-function drawSidewalks(ctx: CanvasRenderingContext2D, city: City, junctions: Junction[]): void {
+function drawSidewalks(ctx: DrawingContext, city: City, junctions: Junction[]): void {
   ctx.beginPath();
   for (const segment of city.segments) addStrip(ctx, city, segment, segment.width);
   for (const { at, streetWidth, streetHeight } of junctions) {
@@ -78,7 +76,7 @@ function drawSidewalks(ctx: CanvasRenderingContext2D, city: City, junctions: Jun
   ctx.fill();
 }
 
-function drawAsphalt(ctx: CanvasRenderingContext2D, city: City, junctions: Junction[]): void {
+function drawAsphalt(ctx: DrawingContext, city: City, junctions: Junction[]): void {
   ctx.fillStyle = palette.asphalt;
   ctx.beginPath();
   for (const segment of city.segments) addStrip(ctx, city, segment, roadwayOf(segment));
@@ -106,7 +104,7 @@ function drawAsphalt(ctx: CanvasRenderingContext2D, city: City, junctions: Junct
   ctx.fill();
 }
 
-function drawMarkings(ctx: CanvasRenderingContext2D, city: City, junctions: Junction[]): void {
+function drawMarkings(ctx: DrawingContext, city: City, junctions: Junction[]): void {
   const centerLines = new Path2D();
   const laneDashes = new Path2D();
   const stopLines = new Path2D();
