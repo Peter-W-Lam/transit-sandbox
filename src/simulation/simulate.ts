@@ -1,57 +1,72 @@
-import type { Point } from '../city/types';
-import { createPathFinder } from './drivingPaths';
-import { createRoadNetwork, laneToStep, lotAddress } from './roadNetwork';
-import type { LaneTraffic, Simulate } from './types';
-
-const FREE_SPEED = 13;
-/** Road length one queued car takes up. */
-const METERS_PER_CAR = 8;
+import type { City, Commuter } from '../city/types';
+import { createPathFinder, drivingSeconds, type DrivingPath } from './drivingPaths';
+import {
+  backwardLane,
+  createRoadNetwork,
+  forwardLane,
+  laneToStep,
+  lotAddress,
+} from './roadNetwork';
+import { createStreets, type Streets } from './streets';
+import { MAX_ROUNDS, WORTH_CHANGING } from './tuning';
+import type { Simulate } from './types';
 
 /**
- * Driving paths are real, but assume empty streets. The traffic is still made up: heaviest
- * downtown and heading inward, so there is something believable to draw.
+ * Finds a steady state: everyone drives the quickest way they can, given the traffic that
+ * everyone else makes.
  */
 export const simulate: Simulate = (city, commuters) => {
-  const { bounds } = city;
-  const center: Point = { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
-  const reach = Math.min(bounds.width, bounds.height) / 2;
-  const distanceToCenter = (point: Point) => Math.hypot(point.x - center.x, point.y - center.y);
-
-  const network = createRoadNetwork(city);
-  const findPath = createPathFinder(network);
-  const emptyStreets = network.length.map((length, lane) => length / network.freeSpeed[lane]);
-
+  const { streets, paths } = settle(city, commuters);
   return {
-    traffic: city.segments.map((segment) => {
-      const fromDistance = distanceToCenter(city.intersections[segment.from]);
-      const toDistance = distanceToCenter(city.intersections[segment.to]);
-      const nearness = Math.max(0, 1 - (fromDistance + toDistance) / 2 / reach);
-      const capacity = ((segment.carLanes / 2) * segment.length) / METERS_PER_CAR;
-
-      const laneTraffic = (headingInward: boolean): LaneTraffic => {
-        const congestion = headingInward ? 0.1 + 1.1 * nearness : 0.05 + 0.4 * nearness;
-        return {
-          cars: Math.round(congestion * capacity),
-          congestion,
-          speed: FREE_SPEED / (1 + 3 * congestion ** 2),
-        };
-      };
-      return {
-        forward: laneTraffic(toDistance < fromDistance),
-        backward: laneTraffic(fromDistance < toDistance),
-      };
-    }),
-    trips: commuters.map(({ homeLotId, workLotId }) => {
-      const home = lotAddress(city, city.lots[homeLotId]);
-      const work = lotAddress(city, city.lots[workLotId]);
-      const { lanes, seconds } = findPath(home, work, emptyStreets);
-      return {
-        mode: 'car',
-        minutes: seconds / 60,
-        drivingPath: lanes.map(laneToStep),
-        carScore: null,
-        busScore: null,
-      };
-    }),
+    traffic: city.segments.map(({ id }) => ({
+      forward: streets.traffic(forwardLane(id)),
+      backward: streets.traffic(backwardLane(id)),
+    })),
+    trips: paths.map((path) => ({
+      mode: 'car',
+      minutes: drivingSeconds(path, streets.seconds) / 60,
+      drivingPath: path.lanes.map(laneToStep),
+      carScore: null,
+      busScore: null,
+    })),
   };
 };
+
+/**
+ * Commuters choose one at a time, each seeing the traffic left by those before them, and
+ * reconsider in turn until nobody wants to change.
+ */
+function settle(
+  city: City,
+  commuters: readonly Commuter[],
+): { streets: Streets; paths: DrivingPath[] } {
+  const network = createRoadNetwork(city);
+  const findPath = createPathFinder(network);
+  const streets = createStreets(city, network);
+  const homes = commuters.map(({ homeLotId }) => lotAddress(city, city.lots[homeLotId]));
+  const works = commuters.map(({ workLotId }) => lotAddress(city, city.lots[workLotId]));
+
+  const paths = commuters.map((_, id) => {
+    const path = findPath(homes[id], works[id], streets.secondsIfJoined);
+    if (!path) throw new Error(`Commuter ${id} has no way to drive to work`);
+    streets.addDriver(path);
+    return path;
+  });
+
+  let settled = false;
+  for (let round = 0; round < MAX_ROUNDS && !settled; round++) {
+    settled = true;
+    paths.forEach((current, id) => {
+      streets.removeDriver(current);
+      const worthwhile =
+        drivingSeconds(current, streets.secondsIfJoined) * (1 - WORTH_CHANGING);
+      const better = findPath(homes[id], works[id], streets.secondsIfJoined, worthwhile);
+      if (better) {
+        paths[id] = better;
+        settled = false;
+      }
+      streets.addDriver(paths[id]);
+    });
+  }
+  return { streets, paths };
+}

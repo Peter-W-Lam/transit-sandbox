@@ -11,6 +11,7 @@ export interface RoadNetwork {
   length: number[];
   /** Meters per second when empty. */
   freeSpeed: number[];
+  isHorizontal: boolean[];
   /** Where a driver at the end of each lane can go next. No U-turns. */
   exits: LaneExit[][];
 }
@@ -55,6 +56,7 @@ export function createRoadNetwork(city: City): RoadNetwork {
     freeSpeed: perLane(city, ({ carLanes }) =>
       carLanes > 2 ? FREE_SPEED.arterial : FREE_SPEED.local,
     ),
+    isHorizontal: perLane(city, ({ orientation }) => orientation === 'horizontal'),
     exits: city.segments.flatMap((segment) => [
       exitsAt(segment, segment.to),
       exitsAt(segment, segment.from),

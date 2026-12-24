@@ -5,26 +5,42 @@ export interface DrivingPath {
   lanes: number[];
   /** How much of each lane is driven. 1 for every lane except the first and last. */
   shares: number[];
-  /** Travel time at the speeds the path was chosen for. */
-  seconds: number;
+  turns: number;
 }
 
+/** The quickest path, or null if there is none within the limit. */
 export type FindDrivingPath = (
   from: StreetAddress,
   to: StreetAddress,
   /** Seconds to drive the whole of each lane. */
   laneSeconds: ArrayLike<number>,
-) => DrivingPath;
+  /** Only finds paths quicker than this. A tight limit makes the search much faster. */
+  limitSeconds?: number,
+) => DrivingPath | null;
+
+export function drivingSeconds(path: DrivingPath, laneSeconds: ArrayLike<number>): number {
+  return sumAlong(path, laneSeconds) + path.turns * TURN_SECONDS;
+}
+
+/** Adds up a per-lane amount, counting only the driven part of the first and last lanes. */
+export function sumAlong({ lanes, shares }: DrivingPath, perLane: ArrayLike<number>): number {
+  let total = 0;
+  for (let index = 0; index < lanes.length; index++) total += perLane[lanes[index]] * shares[index];
+  return total;
+}
 
 /** Dijkstra's algorithm over lanes instead of intersections, so that turns can cost time. */
-export function createPathFinder({ laneCount, exits }: RoadNetwork): FindDrivingPath {
+export function createPathFinder({ laneCount, exits, isHorizontal }: RoadNetwork): FindDrivingPath {
   // Reused by every search, because the simulation runs thousands of them.
   const secondsToEnd = new Float64Array(laneCount);
   const previous = new Int32Array(laneCount);
   const queue = createQueue();
 
-  return (from, to, laneSeconds) => {
-    if (from.segmentId === to.segmentId) return driveDownTheStreet(from, to, laneSeconds);
+  return (from, to, laneSeconds, limitSeconds = Infinity) => {
+    if (from.segmentId === to.segmentId) {
+      const path = driveDownTheStreet(from, to);
+      return drivingSeconds(path, laneSeconds) < limitSeconds ? path : null;
+    }
 
     secondsToEnd.fill(Infinity);
     queue.clear();
@@ -40,7 +56,7 @@ export function createPathFinder({ laneCount, exits }: RoadNetwork): FindDriving
     start(startBackward, from.fraction);
 
     const arriveForward = forwardLane(to.segmentId);
-    let best = Infinity;
+    let best = limitSeconds;
     let laneBeforeArriving = -1;
     let arrivalLane = -1;
 
@@ -70,7 +86,7 @@ export function createPathFinder({ laneCount, exits }: RoadNetwork): FindDriving
         }
       }
     }
-    if (arrivalLane === -1) throw new Error('The two addresses are not connected by road');
+    if (arrivalLane === -1) return null;
 
     const lanes = [arrivalLane];
     for (let lane = laneBeforeArriving; lane !== -1; lane = previous[lane]) lanes.push(lane);
@@ -79,30 +95,23 @@ export function createPathFinder({ laneCount, exits }: RoadNetwork): FindDriving
     const shares = lanes.map(() => 1);
     shares[0] = lanes[0] === startForward ? 1 - from.fraction : from.fraction;
     shares[shares.length - 1] = arrivalLane === arriveForward ? to.fraction : 1 - to.fraction;
-    return { lanes, shares, seconds: best };
+    const turns = lanes.filter(
+      (lane, index) => index > 0 && isHorizontal[lane] !== isHorizontal[lanes[index - 1]],
+    ).length;
+    return { lanes, shares, turns };
   };
 }
 
-function driveDownTheStreet(
-  from: StreetAddress,
-  to: StreetAddress,
-  laneSeconds: ArrayLike<number>,
-): DrivingPath {
+function driveDownTheStreet(from: StreetAddress, to: StreetAddress): DrivingPath {
   const isForward = to.fraction >= from.fraction;
   const lane = isForward ? forwardLane(from.segmentId) : backwardLane(from.segmentId);
-  const share = Math.abs(to.fraction - from.fraction);
-  return { lanes: [lane], shares: [share], seconds: laneSeconds[lane] * share };
+  return { lanes: [lane], shares: [Math.abs(to.fraction - from.fraction)], turns: 0 };
 }
 
 /** A binary heap of lanes, smallest priority first. */
 function createQueue() {
   const lanes: number[] = [];
   const priorities: number[] = [];
-
-  function swap(a: number, b: number): void {
-    [lanes[a], lanes[b]] = [lanes[b], lanes[a]];
-    [priorities[a], priorities[b]] = [priorities[b], priorities[a]];
-  }
 
   return {
     size: () => lanes.length,
@@ -112,31 +121,37 @@ function createQueue() {
       priorities.length = 0;
     },
     push(lane: number, priority: number): void {
-      let index = lanes.push(lane) - 1;
-      priorities.push(priority);
+      let index = lanes.length;
       while (index > 0) {
         const parent = (index - 1) >> 1;
-        if (priorities[parent] <= priorities[index]) break;
-        swap(parent, index);
+        if (priorities[parent] <= priority) break;
+        lanes[index] = lanes[parent];
+        priorities[index] = priorities[parent];
         index = parent;
       }
+      lanes[index] = lane;
+      priorities[index] = priority;
     },
     /** Only call this when the queue has something in it. */
     pop(): number {
-      swap(0, lanes.length - 1);
+      const smallestLane = lanes[0];
       const lane = lanes.pop()!;
-      priorities.pop();
+      const priority = priorities.pop()!;
+      const count = lanes.length;
+      if (count === 0) return smallestLane;
+
       let index = 0;
       while (true) {
-        const left = index * 2 + 1;
-        const right = left + 1;
-        let smallest = index;
-        if (left < lanes.length && priorities[left] < priorities[smallest]) smallest = left;
-        if (right < lanes.length && priorities[right] < priorities[smallest]) smallest = right;
-        if (smallest === index) return lane;
-        swap(smallest, index);
-        index = smallest;
+        let child = index * 2 + 1;
+        if (child + 1 < count && priorities[child + 1] < priorities[child]) child++;
+        if (child >= count || priorities[child] >= priority) break;
+        lanes[index] = lanes[child];
+        priorities[index] = priorities[child];
+        index = child;
       }
+      lanes[index] = lane;
+      priorities[index] = priority;
+      return smallestLane;
     },
   };
 }

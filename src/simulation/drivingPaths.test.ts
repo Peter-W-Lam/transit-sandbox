@@ -1,13 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { generateCity } from '../city/generateCity';
 import { generateCommuters } from '../city/generateCommuters';
-import { createPathFinder } from './drivingPaths';
+import { createPathFinder, drivingSeconds, type DrivingPath, type FindDrivingPath } from './drivingPaths';
 import { backwardLane, createRoadNetwork, forwardLane, laneToStep, lotAddress } from './roadNetwork';
 import { TURN_SECONDS } from './tuning';
 
 const city = generateCity();
 const network = createRoadNetwork(city);
-const findPath = createPathFinder(network);
+const findPathWithin = createPathFinder(network);
+const findPath = (...search: Parameters<FindDrivingPath>): DrivingPath => {
+  const path = findPathWithin(...search);
+  if (!path) throw new Error('No path');
+  return path;
+};
 const emptyStreets = network.length.map((length, lane) => length / network.freeSpeed[lane]);
 
 /** The intersections at the start and end of a lane. */
@@ -49,7 +54,17 @@ describe('driving paths', () => {
     jammed[forwardLane(1)] = 1000;
     const path = findPath({ segmentId: 0, fraction: 0.5 }, { segmentId: 3, fraction: 0.5 }, jammed);
     expect(path.lanes).not.toContain(forwardLane(1));
-    expect(path.seconds).toBeLessThan(1000);
+    expect(drivingSeconds(path, jammed)).toBeLessThan(1000);
+  });
+
+  it('are only found if quicker than the limit', () => {
+    const farApart = [{ segmentId: 0, fraction: 0.5 }, { segmentId: 3, fraction: 0.5 }] as const;
+    const sameStreet = [{ segmentId: 4, fraction: 0.1 }, { segmentId: 4, fraction: 0.9 }] as const;
+    for (const [from, to] of [farApart, sameStreet]) {
+      const seconds = drivingSeconds(findPath(from, to, emptyStreets), emptyStreets);
+      expect(findPathWithin(from, to, emptyStreets, seconds * 1.01)).not.toBeNull();
+      expect(findPathWithin(from, to, emptyStreets, seconds * 0.99)).toBeNull();
+    }
   });
 
   it('match a slow but simple search', () => {
@@ -75,6 +90,6 @@ describe('driving paths', () => {
         }
       });
     }
-    expect(findPath(from, to, uneven).seconds).toBeCloseTo(best);
+    expect(drivingSeconds(findPath(from, to, uneven), uneven)).toBeCloseTo(best);
   });
 });
