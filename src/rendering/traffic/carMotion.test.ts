@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { generateCity } from '../../city/generateCity';
+import { generateCommuters } from '../../city/generateCommuters';
 import { createRandom } from '../../city/random';
 import { simulate } from '../../simulation/simulate';
 import type { LaneTraffic, SimulationResult } from '../../simulation/types';
@@ -8,6 +9,7 @@ import { buildLanes } from './lanes';
 import { findRoadSides } from './roadSides';
 
 const city = generateCity();
+const { traffic: simulatedTraffic } = simulate(city, generateCommuters(city), []);
 const lanes = buildLanes(findRoadSides(city));
 const FRAME = 1 / 60;
 
@@ -49,6 +51,10 @@ describe('buildLanes', () => {
 });
 
 describe('createCarMotion', () => {
+  it('is tested on streets that have cars', () => {
+    expect(countCars(start(simulatedTraffic))).toBeGreaterThan(100);
+  });
+
   const light = { cars: 4, congestion: 0.3, speed: 10 };
 
   it('starts with the number of cars the simulation asks for', () => {
@@ -56,8 +62,7 @@ describe('createCarMotion', () => {
   });
 
   it('stays close to the simulated traffic as cars drive around', () => {
-    const { traffic } = simulate(city, [], []);
-    const motion = start(traffic);
+    const motion = start(simulatedTraffic);
     const initial = countCars(motion);
     run(motion, 60);
     expect(countCars(motion)).toBeGreaterThan(initial * 0.85);
@@ -83,7 +88,7 @@ describe('createCarMotion', () => {
   });
 
   it('never makes a car jump', () => {
-    const motion = start(simulate(city, [], []).traffic);
+    const motion = start(simulatedTraffic);
     let before = positions(motion);
     let furthest = 0;
     for (let frame = 0; frame < 60 * 20; frame++) {
@@ -100,7 +105,7 @@ describe('createCarMotion', () => {
   });
 
   it('keeps cars in the same lane apart', () => {
-    const motion = start(simulate(city, [], []).traffic);
+    const motion = start(simulatedTraffic);
     run(motion, 20);
     const byLane = new Map<string, number[]>();
     motion.visitCars((car, x, y, headingX, headingY) => {
