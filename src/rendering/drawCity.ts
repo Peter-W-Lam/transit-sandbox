@@ -1,5 +1,6 @@
 import type { City, Rect } from '../city/types';
-import { visibleRect, type Camera, type Viewport } from './camera';
+import { applyCamera, visibleRect, type Camera, type Viewport } from './camera';
+import type { DrawingContext } from './drawingContext';
 import { drawLots } from './drawLots';
 import { drawRoads } from './drawRoads';
 import { palette } from './palette';
@@ -33,11 +34,7 @@ export function createCityPainter(city: City): CityPainter {
     ctx.fillStyle = palette.countryside;
     ctx.fillRect(0, 0, viewport.width, viewport.height);
 
-    // From here on, everything is drawn in world meters.
-    ctx.translate(viewport.width / 2, viewport.height / 2);
-    ctx.scale(camera.zoom, camera.zoom);
-    ctx.translate(-camera.x, -camera.y);
-
+    applyCamera(ctx, camera, viewport, pixelRatio);
     if (camera.zoom * pixelRatio <= OVERVIEW_SCALE) {
       ctx.imageSmoothingQuality = 'medium';
       ctx.drawImage(overview, bounds.x, bounds.y, bounds.width, bounds.height);
@@ -69,9 +66,6 @@ function drawDirectly(ctx: DrawingContext, city: City, view: Rect, zoom: number)
     zoom,
   );
 }
-
-/** The parts of a canvas context shared by the screen and off-screen images. */
-export type DrawingContext = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
 function overlaps(a: Rect, b: Rect, margin: number): boolean {
   return (

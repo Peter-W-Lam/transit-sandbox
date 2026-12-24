@@ -1,9 +1,16 @@
 import type { Point } from '../city/types';
 
-interface CameraActions {
+/** All positions are in screen pixels. */
+interface MapActions {
   pan(screenDelta: Point): void;
   zoomAt(anchor: Point, factor: number): void;
+  click(position: Point): void;
+  /** Null when the pointer leaves the map or starts dragging it. */
+  hover(position: Point | null): void;
 }
+
+/** How many pixels a press can wander and still count as a click. */
+const DRAG_THRESHOLD = 4;
 
 const PINCH_ZOOM_SPEED = 0.01;
 const SCROLL_ZOOM_SPEED = 0.004;
@@ -13,39 +20,63 @@ const PIXELS_PER_LINE = 16;
 
 /**
  * Two-finger scroll or drag to pan. Pinch, or scroll while holding Cmd or Ctrl, to zoom
- * toward the cursor.
+ * toward the cursor. A press without a drag is a click.
  */
-export function attachCameraInput(canvas: HTMLCanvasElement, actions: CameraActions): void {
-  attachDrag(canvas, actions);
+export function attachMapInput(canvas: HTMLCanvasElement, actions: MapActions): void {
+  attachPointer(canvas, actions);
   attachWheel(canvas, actions);
   attachSafariPinch(canvas, actions);
 }
 
-function attachDrag(canvas: HTMLCanvasElement, actions: CameraActions): void {
-  let drag: { pointerId: number; last: Point } | null = null;
+/** Tells clicks from drags: a press that barely moves is a click, and anything else pans. */
+function attachPointer(canvas: HTMLCanvasElement, actions: MapActions): void {
+  let press: { pointerId: number; last: Point; isDrag: boolean } | null = null;
 
   canvas.addEventListener('pointerdown', (event) => {
-    if (drag || event.button !== 0) return;
-    drag = { pointerId: event.pointerId, last: { x: event.clientX, y: event.clientY } };
+    if (press || event.button !== 0) return;
+    press = { pointerId: event.pointerId, last: positionOf(event), isDrag: false };
     canvas.setPointerCapture(event.pointerId);
-    canvas.classList.add('dragging');
   });
 
   canvas.addEventListener('pointermove', (event) => {
-    if (drag?.pointerId !== event.pointerId) return;
-    actions.pan({ x: event.clientX - drag.last.x, y: event.clientY - drag.last.y });
-    drag.last = { x: event.clientX, y: event.clientY };
+    const position = positionOf(event);
+    if (!press) {
+      actions.hover(position);
+      return;
+    }
+    if (press.pointerId !== event.pointerId) return;
+
+    const delta = { x: position.x - press.last.x, y: position.y - press.last.y };
+    if (!press.isDrag) {
+      if (Math.hypot(delta.x, delta.y) < DRAG_THRESHOLD) return;
+      press.isDrag = true;
+      canvas.classList.add('dragging');
+      actions.hover(null);
+    }
+    actions.pan(delta);
+    press.last = position;
+  });
+
+  canvas.addEventListener('pointerup', (event) => {
+    if (press?.pointerId !== event.pointerId || press.isDrag) return;
+    actions.click(positionOf(event));
   });
 
   // Fires after release and after cancellation, so a drag can't get stuck on.
   canvas.addEventListener('lostpointercapture', (event) => {
-    if (drag?.pointerId !== event.pointerId) return;
-    drag = null;
+    if (press?.pointerId !== event.pointerId) return;
+    press = null;
     canvas.classList.remove('dragging');
   });
+
+  canvas.addEventListener('pointerleave', () => actions.hover(null));
 }
 
-function attachWheel(canvas: HTMLCanvasElement, actions: CameraActions): void {
+function positionOf(event: MouseEvent): Point {
+  return { x: event.clientX, y: event.clientY };
+}
+
+function attachWheel(canvas: HTMLCanvasElement, actions: MapActions): void {
   canvas.addEventListener(
     'wheel',
     (event) => {
@@ -75,7 +106,7 @@ interface SafariGestureEvent extends UIEvent {
   clientY: number;
 }
 
-function attachSafariPinch(canvas: HTMLCanvasElement, actions: CameraActions): void {
+function attachSafariPinch(canvas: HTMLCanvasElement, actions: MapActions): void {
   let lastScale = 1;
 
   canvas.addEventListener('gesturestart', (event) => {

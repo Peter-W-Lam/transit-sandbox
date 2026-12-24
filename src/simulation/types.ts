@@ -1,0 +1,45 @@
+import type { BusRoute, City, Commuter, FactorScores } from '../city/types';
+
+export type Mode = 'car' | 'bus';
+
+/** 'forward' runs from the segment's `from` intersection to its `to`: east or south. */
+export type Direction = 'forward' | 'backward';
+
+export interface PathStep {
+  segmentId: number;
+  direction: Direction;
+}
+
+/** Traffic on one side of a street. */
+export interface LaneTraffic {
+  cars: number;
+  /** Cars divided by capacity. 0 is empty and 1 is full; it can go above 1. */
+  congestion: number;
+  /** Meters per second after slowing for congestion. */
+  speed: number;
+}
+
+export interface Trip {
+  mode: Mode;
+  minutes: number;
+  /** Kept for bus riders too, to show the drive they avoided. */
+  drivingPath: PathStep[];
+  /** Null until mode choice exists. */
+  carScore: FactorScores | null;
+  /** Null when no bus route works for this commuter. */
+  busScore: FactorScores | null;
+}
+
+export interface SimulationResult {
+  /** Indexed by segment id. */
+  traffic: Record<Direction, LaneTraffic>[];
+  /** Indexed by commuter id. */
+  trips: Trip[];
+}
+
+/** Must be pure: the same inputs always give the same result. */
+export type Simulate = (
+  city: City,
+  commuters: readonly Commuter[],
+  routes: readonly BusRoute[],
+) => SimulationResult;

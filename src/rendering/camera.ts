@@ -35,6 +35,24 @@ export function screenToWorld(camera: Camera, viewport: Viewport, screen: Point)
   };
 }
 
+/** Sets the context up so that everything after this is drawn in world meters. */
+export function applyCamera(
+  ctx: CanvasRenderingContext2D,
+  camera: Camera,
+  viewport: Viewport,
+  pixelRatio: number,
+): void {
+  const scale = camera.zoom * pixelRatio;
+  ctx.setTransform(
+    scale,
+    0,
+    0,
+    scale,
+    (viewport.width * pixelRatio) / 2 - camera.x * scale,
+    (viewport.height * pixelRatio) / 2 - camera.y * scale,
+  );
+}
+
 export function visibleRect(camera: Camera, viewport: Viewport): Rect {
   const width = viewport.width / camera.zoom;
   const height = viewport.height / camera.zoom;

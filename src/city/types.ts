@@ -1,5 +1,5 @@
 // The city as plain data. All distances are in meters; x grows east, y grows south.
-// Every `id` is the item's index in its array on `City`.
+// Every `id` is the item's index in its array, except on `BusRoute`.
 
 export interface Point {
   x: number;
@@ -82,3 +82,30 @@ export interface City {
 
 export const LANE_WIDTH = 3.5;
 export const FLOOR_HEIGHT = 3.4;
+
+/** The four things a commuter weighs when choosing how to travel. */
+export interface FactorScores {
+  time: number;
+  cost: number;
+  comfort: number;
+  reliability: number;
+}
+
+export interface Commuter {
+  id: number;
+  homeLotId: number;
+  workLotId: number;
+  /** Slightly different for each commuter, so they don't all switch at once. */
+  weights: FactorScores;
+}
+
+export interface BusRoute {
+  /** Stays the same when other routes are deleted, so unlike other ids it is not an index. */
+  id: number;
+  color: string;
+  /** Every intersection the line passes, in order. Buses run both ways along it. */
+  intersectionIds: number[];
+  /** The intersections from the list above where the bus stops. */
+  stopIds: number[];
+  busCount: number;
+}

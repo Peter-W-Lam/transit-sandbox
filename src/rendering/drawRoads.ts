@@ -1,5 +1,5 @@
 import { LANE_WIDTH, type City, type Intersection, type RoadSegment } from '../city/types';
-import type { DrawingContext } from './drawCity';
+import type { DrawingContext } from './drawingContext';
 import { palette } from './palette';
 
 const CROSSWALK = { gapFromCorner: 1.2, length: 3, stripe: 0.6 };

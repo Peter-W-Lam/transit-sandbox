@@ -1,6 +1,6 @@
 import { lotSize, toWorldRect, type LotFrameRect } from '../city/lotFrame';
 import { FLOOR_HEIGHT, type Building, type Lot, type Rect } from '../city/types';
-import type { DrawingContext } from './drawCity';
+import type { DrawingContext } from './drawingContext';
 import { palette } from './palette';
 import { pick, variation } from './variation';
 

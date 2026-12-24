@@ -2,16 +2,33 @@ body {
   margin: 0;
   overflow: hidden;
   overscroll-behavior: none;
+  font-family: system-ui, sans-serif;
 }
 
 canvas {
-  display: block;
+  position: fixed;
+  inset: 0;
   width: 100vw;
   height: 100vh;
-  cursor: grab;
+}
+
+/* The overlay sits on top of the map, so it is the one that receives input. */
+#overlay {
+  cursor: var(--tool-cursor, grab);
   touch-action: none;
 }
 
-canvas.dragging {
+#overlay.dragging {
   cursor: grabbing;
+}
+
+/* Covers the screen to hold panels, but lets clicks between them reach the map. */
+#ui {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+
+#ui > * {
+  pointer-events: auto;
 }
