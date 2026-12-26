@@ -1,4 +1,3 @@
-import { FARE_DOLLARS } from './tuning';
 import type { SimulationResult } from './types';
 
 // The simulation's results boiled down to the numbers a player cares about.
@@ -29,7 +28,7 @@ export function countRiders({ trips }: SimulationResult, routeId?: number): numb
     .length;
 }
 
-/** Dollars a day. */
-export function dailyFares(riders: number): number {
-  return riders * FARE_DOLLARS;
+/** Dollars a day from the whole city, or from one line. */
+export function dailyFares(result: SimulationResult, routeId?: number): number {
+  return countRiders(result, routeId) * result.fare;
 }

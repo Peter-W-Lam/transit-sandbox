@@ -1,5 +1,4 @@
 import type { City, Point, Rect } from '../../city/types';
-import { dailyFares } from '../../simulation/summary';
 import type { SimulationResult } from '../../simulation/types';
 
 // Decoration, like the buses: the game keeps the real balance. Each stop builds up the fares of
@@ -35,6 +34,7 @@ export function createFarePops(city: City): FarePops {
   /** How many people get on at each stop, on the way to work and on the way home. */
   let ridersAt = new Map<string, { toWork: number; toHome: number }>();
   let waiting = new Map<string, number>();
+  let fare = 0;
   let pops: Pop[] = [];
 
   function ridersFrom(routeId: number, stopId: number): { toWork: number; toHome: number } {
@@ -45,7 +45,8 @@ export function createFarePops(city: City): FarePops {
   }
 
   return {
-    update({ trips }) {
+    update({ trips, fare: newFare }) {
+      fare = newFare;
       ridersAt = new Map();
       for (const { ride } of trips) {
         if (!ride) continue;
@@ -57,7 +58,7 @@ export function createFarePops(city: City): FarePops {
     step(seconds, fareDays, homeShare) {
       for (const [key, { toWork, toHome }] of ridersAt) {
         const riders = toWork * (1 - homeShare) + toHome * homeShare;
-        waiting.set(key, (waiting.get(key) ?? 0) + dailyFares(riders) * fareDays);
+        waiting.set(key, (waiting.get(key) ?? 0) + riders * fare * fareDays);
       }
       for (const pop of pops) pop.age += seconds;
       pops = pops.filter(({ age }) => age < LIFE_SECONDS);

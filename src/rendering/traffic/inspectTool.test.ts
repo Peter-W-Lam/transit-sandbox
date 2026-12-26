@@ -9,7 +9,7 @@ const city = generateCity();
 const commuters = generateCommuters(city);
 
 function setUp() {
-  const game = createGame(city, commuters, () => ({ traffic: [], trips: [] }));
+  const game = createGame(city, commuters, () => ({ fare: 2, traffic: [], trips: [] }));
   const tool = createInspectTool(game);
   const click = ({ rect }: Lot) =>
     tool.click?.({

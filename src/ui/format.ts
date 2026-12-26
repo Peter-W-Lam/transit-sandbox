@@ -14,3 +14,7 @@ export function clockTime(hour: number): string {
   const shownHour = hours % 12 === 0 ? 12 : hours % 12;
   return `${shownHour}:${String(minutes % 60).padStart(2, '0')} ${hours < 12 ? 'am' : 'pm'}`;
 }
+
+export function fareText(fare: number): string {
+  return fare === 0 ? 'Free' : `$${fare.toFixed(2)}`;
+}

@@ -158,3 +158,8 @@
 .bus-actions .danger {
   margin-left: auto;
 }
+
+/* Wide enough for the longest fare, so the buttons stay put while it changes. */
+.bus-fare output {
+  min-width: 44px;
+}

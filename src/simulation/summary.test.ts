@@ -51,7 +51,32 @@ describe('city summary', () => {
   });
 
   it('charges every rider one fare a day', () => {
-    expect(dailyFares(0)).toBe(0);
-    expect(dailyFares(70)).toBe(70 * FARE_DOLLARS);
+    const { id } = acrossTown;
+    expect(dailyFares(before)).toBe(0);
+    expect(dailyFares({ ...after, fare: 3.5 })).toBe(countRiders(after) * 3.5);
+    expect(dailyFares({ ...after, fare: 3.5 }, id)).toBe(countRiders(after, id) * 3.5);
+  });
+});
+
+describe('fares', () => {
+  const network = [acrossTown, downTown];
+  const at = (fare: number) => simulate(city, commuters, network, fare);
+
+  it('bring in more riders when they are low, and fewer when they are high', () => {
+    const riders = [0, 1, 2, 3, 4, 5].map((fare) => countRiders(at(fare)));
+    for (let index = 1; index < riders.length; index++) {
+      expect(riders[index]).toBeLessThan(riders[index - 1]);
+    }
+  });
+
+  it('send people back to their cars when they are high', () => {
+    expect(summarize(at(5)).jammedStreets).toBeGreaterThan(summarize(at(1)).jammedStreets);
+  });
+
+  it('earn the most somewhere in between', () => {
+    const middle = dailyFares(at(2));
+    expect(dailyFares(at(0))).toBe(0);
+    expect(middle).toBeGreaterThan(dailyFares(at(0.5)));
+    expect(middle).toBeGreaterThan(dailyFares(at(FARE_DOLLARS.max)));
   });
 });

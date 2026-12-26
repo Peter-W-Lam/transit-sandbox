@@ -3,14 +3,14 @@ import { findBetterPath, settle, settleDrivers } from './driving';
 import { backwardLane, forwardLane, laneToStep } from './roadNetwork';
 import { findBestRide, scoreDrive } from './scoring';
 import { createStreets } from './streets';
-import { WORTH_CHANGING } from './tuning';
+import { FARE_DOLLARS, WORTH_CHANGING } from './tuning';
 import type { BusRide, Simulate, Trip } from './types';
 
 /**
  * Finds a steady state: everyone takes the option that suits them best, given the traffic and
  * the crowding that everyone else makes.
  */
-export const simulate: Simulate = (city, commuters, routes) => {
+export const simulate: Simulate = (city, commuters, routes, fare = FARE_DOLLARS.start) => {
   const { network, findPath, addresses, settledPaths } = settleDrivers(city, commuters);
   const streets = createStreets(city, network);
   const buses = createBusTimes(network, streets);
@@ -37,7 +37,7 @@ export const simulate: Simulate = (city, commuters, routes) => {
   const scoreDriving = (id: number) =>
     scoreDrive(commuters[id], paths[id], city.lots[commuters[id].workLotId], network, streets);
   const scoreBestRide = (id: number, rides: readonly Ride[]) =>
-    findBestRide(commuters[id], rides, buses);
+    findBestRide(commuters[id], rides, buses, fare);
 
   /** Returns whether the commuter changed how they get to work. */
   function reconsider(id: number): boolean {
@@ -81,6 +81,7 @@ export const simulate: Simulate = (city, commuters, routes) => {
     };
   });
   return {
+    fare,
     traffic: city.segments.map(({ id }) => ({
       forward: streets.traffic(forwardLane(id)),
       backward: streets.traffic(backwardLane(id)),

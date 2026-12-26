@@ -2,20 +2,24 @@ import './busPanel.css';
 import type { BusRoute } from '../city/types';
 import type { Game } from '../game/game';
 import { countRiders, dailyFares } from '../simulation/summary';
+import { FARE_DOLLARS } from '../simulation/tuning';
+import type { SimulationResult } from '../simulation/types';
 import { isComplete } from '../tools/bus/lineShape';
 import { BUS_COUNT, type BusTool } from '../tools/busTool';
 import { element } from './element';
-import { count, dollars } from './format';
+import { count, dollars, fareText } from './format';
 
-/** Lists every bus line, and holds the controls for drawing, editing and deleting them. */
+/** Lists every bus line, and holds the fare and the controls for drawing and editing lines. */
 export function mountBusPanel(container: HTMLElement, game: Game, busTool: BusTool): void {
   const list = element('ul', { className: 'bus-lines' });
   const newLineButton = button('New line', () => busTool.startLine(), 'primary');
+  const fare = createFareControl(game);
   const details = element('div', { className: 'bus-details' });
   const panel = element('section', { className: 'bus-panel' }, [
     element('h2', { textContent: 'Bus lines' }),
     list,
     newLineButton,
+    fare.root,
     details,
   ]);
   panel.setAttribute('aria-label', 'Bus lines');
@@ -27,7 +31,8 @@ export function mountBusPanel(container: HTMLElement, game: Game, busTool: BusTo
 
   const draftControls = createDraftControls(busTool);
   const editControls = createEditControls(busTool);
-  let shownRoutes: readonly BusRoute[] | null = null;
+  /** Changes with the lines and with the fare. */
+  let shownSimulation: SimulationResult | null = null;
   let shownRouteId: number | null = null;
   let shownControls: Controls | null = null;
 
@@ -38,18 +43,17 @@ export function mountBusPanel(container: HTMLElement, game: Game, busTool: BusTo
 
     const controls = work && (work.kind === 'draft' ? draftControls : editControls);
     if (controls !== shownControls || editedId !== shownRouteId) controls?.open?.();
-    if (routes !== shownRoutes || editedId !== shownRouteId) {
+    if (simulation !== shownSimulation || editedId !== shownRouteId) {
       list.replaceChildren(
         ...(routes.length > 0
-          ? routes.map((route) => {
-              const riders = countRiders(simulation, route.id);
-              return createLineItem(route, riders, route.id === editedId, busTool);
-            })
+          ? routes.map((route) =>
+              createLineItem(route, simulation, route.id === editedId, busTool),
+            )
           : [element('li', { className: 'bus-empty', textContent: 'No lines yet.' })]),
       );
     }
 
-    shownRoutes = routes;
+    shownSimulation = simulation;
     shownRouteId = editedId;
 
     newLineButton.hidden = work?.kind === 'draft';
@@ -57,6 +61,7 @@ export function mountBusPanel(container: HTMLElement, game: Game, busTool: BusTo
     if (controls && controls !== shownControls) details.replaceChildren(controls.root);
     shownControls = controls;
     controls?.update();
+    fare.update();
   }
 
   game.subscribe(update);
@@ -73,10 +78,12 @@ interface Controls {
 
 function createLineItem(
   route: BusRoute,
-  riders: number,
+  simulation: SimulationResult,
   isEdited: boolean,
   busTool: BusTool,
 ): HTMLElement {
+  const riders = countRiders(simulation, route.id);
+  const income = dollars(dailyFares(simulation, route.id));
   const swatch = element('span', { className: 'bus-swatch' });
   swatch.style.background = route.color;
   const item = button('', () => busTool.editLine(route.id), 'bus-line');
@@ -86,10 +93,34 @@ function createLineItem(
     element('span', { className: 'bus-line-name', textContent: lineName(route) }),
     element('span', {
       className: 'bus-line-facts',
-      textContent: `${count(riders, 'rider', 'riders')} · ${dollars(dailyFares(riders))}/day`,
+      textContent: `${count(riders, 'rider', 'riders')} · ${income}/day`,
     }),
   );
   return element('li', {}, [item]);
+}
+
+/** One fare for every line. */
+function createFareControl(game: Game): { root: HTMLElement; update(): void } {
+  const fare = element('output');
+  const changeFare = (change: number) => game.setFare(game.state.fare + change);
+  const lower = button('−', () => changeFare(-FARE_DOLLARS.step));
+  lower.setAttribute('aria-label', 'Lower fare');
+  const higher = button('+', () => changeFare(FARE_DOLLARS.step));
+  higher.setAttribute('aria-label', 'Higher fare');
+
+  return {
+    root: element('div', { className: 'bus-count bus-fare' }, [
+      element('span', { textContent: 'Fare, all lines' }),
+      lower,
+      fare,
+      higher,
+    ]),
+    update() {
+      fare.textContent = fareText(game.state.fare);
+      lower.disabled = game.state.fare <= FARE_DOLLARS.min;
+      higher.disabled = game.state.fare >= FARE_DOLLARS.max;
+    },
+  };
 }
 
 function createDraftControls(busTool: BusTool): Controls {

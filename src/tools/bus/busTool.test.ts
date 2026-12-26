@@ -8,7 +8,7 @@ const city = generateCity();
 const at = (column: number, row: number) => row * 11 + column;
 
 function setUp() {
-  const simulate = vi.fn<Simulate>(() => ({ traffic: [], trips: [] }));
+  const simulate = vi.fn<Simulate>(() => ({ fare: 2, traffic: [], trips: [] }));
   const game = createGame(city, [], simulate);
   const tool = createBusTool(game);
   const click = (column: number, row: number) => {

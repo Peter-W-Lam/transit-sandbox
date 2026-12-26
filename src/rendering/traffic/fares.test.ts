@@ -86,7 +86,7 @@ describe('fare pops through the day', () => {
     ['near work in the evening', 1, 'toStopId'],
   ] as const)('come from the stops %s', (_name, homeShare, end) => {
     const farePops = createFarePops(city);
-    farePops.update({ trips, traffic: [] });
+    farePops.update({ fare: 2, trips, traffic: [] });
     farePops.step(0.1, 1, homeShare);
     let collected = 0;
     for (const stopId of route.stopIds) {

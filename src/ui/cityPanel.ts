@@ -41,11 +41,12 @@ const STATS: Stat[] = [
 
 /**
  * Shows the clock, how the city does at rush hour, and what the player's work on the current line
- * has changed. Returns a function to call every frame, which keeps the time and money up to date.
+ * or fare has changed. Returns a function to call every frame, which keeps the time and money up to date.
  */
 export function mountCityPanel(container: HTMLElement, game: Game): () => void {
   const balance = element('span', { className: 'city-value' });
   const income = element('span', { className: 'city-note' });
+  const incomeChange = element('span', { className: 'city-change' });
   const clock = createClockControls(game);
   const stats = STATS.map((stat) => {
     const value = element('span');
@@ -59,7 +60,7 @@ export function mountCityPanel(container: HTMLElement, game: Game): () => void {
   });
   const panel = element('section', { className: 'city-panel' }, [
     clock.root,
-    createItem('Fares collected', [balance, income]),
+    createItem('Fares collected', [balance, income, incomeChange]),
     // These stay the same all day, so say which part of it they are about.
     element('h2', { textContent: 'At rush hour' }),
     ...stats.map(({ root }) => root),
@@ -75,11 +76,18 @@ export function mountCityPanel(container: HTMLElement, game: Game): () => void {
     const { simulation, comparedTo } = game.state;
     const now = summarize(simulation);
     const before = summarize(comparedTo);
-    income.textContent = `+${dollars(dailyFares(now.riders))} a day`;
+    // Nothing to compare until the player's work on a line or the fare changes something.
+    const hasChanged = simulation !== comparedTo;
+    const [oldIncome, newIncome] = [comparedTo, simulation].map((result) =>
+      Math.floor(dailyFares(result)),
+    );
+    income.textContent = `+${dollars(newIncome)} a day`;
+    showChange(
+      incomeChange,
+      hasChanged ? describeChange(oldIncome, newIncome, 0, 'higher', '$') : null,
+    );
     for (const { stat, value, change } of stats) {
       value.textContent = stat.value(now).toFixed(stat.decimals);
-      // Nothing to compare until the line the player is working on changes something.
-      const hasChanged = simulation !== comparedTo;
       showChange(
         change,
         hasChanged

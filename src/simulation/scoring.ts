@@ -9,7 +9,6 @@ import {
   CARS_PER_COMMUTER,
   CROWDING,
   FACTOR_WEIGHTS,
-  FARE_DOLLARS,
   FUEL_DOLLARS_PER_KM,
   PARKING_DOLLARS,
   PARKING_MINUTES,
@@ -69,6 +68,7 @@ export function findBestRide(
   commuter: Commuter,
   rides: readonly Ride[],
   buses: BusTimes,
+  fare: number,
 ): RideOption | null {
   let best: RideOption | null = null;
   // Rides on the same line come one after another, so only the last line's headway is needed.
@@ -79,13 +79,19 @@ export function findBestRide(
       line = ride.line;
       headway = buses.headway(line);
     }
-    const option = scoreRide(commuter, ride, headway, buses);
+    const option = scoreRide(commuter, ride, headway, buses, fare);
     if (!best || option.total < best.total) best = { ...option, ride };
   }
   return best;
 }
 
-function scoreRide(commuter: Commuter, ride: Ride, headway: number, buses: BusTimes): Option {
+function scoreRide(
+  commuter: Commuter,
+  ride: Ride,
+  headway: number,
+  buses: BusTimes,
+  fare: number,
+): Option {
   const { run, from, to, stopsBetween, walkMeters } = ride;
   const seats = seatsPassing(headway);
   let ridingSeconds = stopsBetween * SECONDS_PER_STOP;
@@ -103,7 +109,7 @@ function scoreRide(commuter: Commuter, ride: Ride, headway: number, buses: BusTi
   const minutes = walkMinutes + (headway / 2 + ridingSeconds) / 60;
   return weigh(commuter, minutes, {
     time: minutes,
-    cost: FARE_DOLLARS,
+    cost: fare,
     comfort: walkMinutes * WALKING_DISCOMFORT + crowding / 60,
     reliability: (delay / 60) * BUS_DELAY_UNRELIABILITY,
   });

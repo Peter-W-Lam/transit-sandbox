@@ -49,7 +49,8 @@ export const CAR_DELAY = { discomfort: 0.2, unreliability: 0.2 };
 
 // Bus: time is walking, waiting and riding.
 
-export const FARE_DOLLARS = 2;
+/** The player sets one fare for every line. Above the highest, almost nobody would ride. */
+export const FARE_DOLLARS = { start: 2, min: 0, max: 6, step: 0.5 };
 
 
 /** Meters per second. */

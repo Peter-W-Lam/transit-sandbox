@@ -40,6 +40,8 @@ export interface Trip {
 }
 
 export interface SimulationResult {
+  /** Dollars each bus rider pays. */
+  fare: number;
   /** Indexed by segment id. */
   traffic: Record<Direction, LaneTraffic>[];
   /** Indexed by commuter id. */
@@ -51,4 +53,6 @@ export type Simulate = (
   city: City,
   commuters: readonly Commuter[],
   routes: readonly BusRoute[],
+  /** Dollars. The usual starting fare if left out. */
+  fare?: number,
 ) => SimulationResult;

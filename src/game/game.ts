@@ -1,7 +1,7 @@
 import type { BusRoute, City, Commuter } from '../city/types';
 import { fareDays } from '../simulation/dayCycle';
-import { countRiders, dailyFares } from '../simulation/summary';
-import { DAY_SECONDS, FAST_FORWARD_SPEED } from '../simulation/tuning';
+import { dailyFares } from '../simulation/summary';
+import { DAY_SECONDS, FARE_DOLLARS, FAST_FORWARD_SPEED } from '../simulation/tuning';
 import type { Simulate, SimulationResult } from '../simulation/types';
 
 export type ToolName = 'inspect' | 'bus';
@@ -10,9 +10,11 @@ export interface GameState {
   readonly city: City;
   readonly commuters: readonly Commuter[];
   readonly routes: readonly BusRoute[];
-  /** Always matches the current routes. */
+  /** Dollars each rider pays, on every line. */
+  readonly fare: number;
+  /** Always matches the current routes and fare. */
   readonly simulation: SimulationResult;
-  /** The city before the player started on the line they last worked on. */
+  /** The city before the player started on the line they last worked on, or on a new fare. */
   readonly comparedTo: SimulationResult;
   readonly activeTool: ToolName;
   readonly selectedCommuterId: number | null;
@@ -42,6 +44,8 @@ export interface Game {
   addRoute(route: Omit<BusRoute, 'id'>): number;
   updateRoute(id: number, changes: Partial<Omit<BusRoute, 'id'>>): void;
   deleteRoute(id: number): void;
+  /** Keeps to the lowest and highest fares allowed. */
+  setFare(fare: number): void;
   /** From now on, compares the city with how it is at this moment. */
   startComparison(): void;
   setActiveTool(tool: ToolName): void;
@@ -57,11 +61,14 @@ export function createGame(city: City, commuters: readonly Commuter[], simulate:
   const listeners = new Set<() => void>();
   let nextRouteId = 1;
   let clock: GameClock = { days: 0, balance: 0 };
-  const startingSimulation = simulate(city, commuters, []);
+  /** Whether the current comparison is about the fare. If not, it is about a line. */
+  let isComparingFares = false;
+  const startingSimulation = simulate(city, commuters, [], FARE_DOLLARS.start);
   let state: GameState = {
     city,
     commuters,
     routes: [],
+    fare: FARE_DOLLARS.start,
     simulation: startingSimulation,
     comparedTo: startingSimulation,
     activeTool: 'inspect',
@@ -75,8 +82,16 @@ export function createGame(city: City, commuters: readonly Commuter[], simulate:
     for (const listener of [...listeners]) listener();
   }
 
+  /** Switching between lines and the fare starts a new comparison, so the two never mix. */
+  function rerun(changes: Partial<Pick<GameState, 'routes' | 'fare'>>, isFareChange: boolean): void {
+    const { routes, fare } = { ...state, ...changes };
+    const comparedTo = isFareChange === isComparingFares ? state.comparedTo : state.simulation;
+    isComparingFares = isFareChange;
+    change({ ...changes, comparedTo, simulation: simulate(city, commuters, routes, fare) });
+  }
+
   function changeRoutes(routes: readonly BusRoute[]): void {
-    change({ routes, simulation: simulate(city, commuters, routes) });
+    rerun({ routes }, false);
   }
 
   function requireRoute(id: number): void {
@@ -94,7 +109,7 @@ export function createGame(city: City, commuters: readonly Commuter[], simulate:
       if (state.isPaused) return;
       const speed = state.isFastForwarding ? FAST_FORWARD_SPEED : 1;
       const days = clock.days + (seconds * speed) / DAY_SECONDS;
-      const fares = fareDays(clock.days, days) * dailyFares(countRiders(state.simulation));
+      const fares = fareDays(clock.days, days) * dailyFares(state.simulation);
       clock = { days, balance: clock.balance + fares };
     },
     addRoute(route) {
@@ -112,7 +127,12 @@ export function createGame(city: City, commuters: readonly Commuter[], simulate:
       requireRoute(id);
       changeRoutes(state.routes.filter((route) => route.id !== id));
     },
+    setFare(fare) {
+      const allowed = Math.min(FARE_DOLLARS.max, Math.max(FARE_DOLLARS.min, fare));
+      if (allowed !== state.fare) rerun({ fare: allowed }, true);
+    },
     startComparison() {
+      isComparingFares = false;
       if (state.comparedTo !== state.simulation) change({ comparedTo: state.simulation });
     },
     setActiveTool(activeTool) {
