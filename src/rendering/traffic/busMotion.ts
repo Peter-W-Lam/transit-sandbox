@@ -3,7 +3,7 @@ import type { SimulationResult } from '../../simulation/types';
 import {
   busAt,
   createTimetable,
-  secondsAt,
+  moveToTimetable,
   type BusPosition,
   type Timetable,
 } from './busTimetable';
@@ -21,7 +21,7 @@ interface Fleet {
 export interface BusMotion {
   /** Call when the routes or the traffic change. Buses keep their places where they can. */
   update(routes: readonly BusRoute[], traffic: SimulationResult['traffic']): void;
-  step(seconds: number): void;
+  step(seconds: number, onArrival?: (routeId: number, stopId: number) => void): void;
   visitBuses(visit: (bus: BusPosition, color: string) => void): void;
 }
 
@@ -40,7 +40,7 @@ export function createBusMotion(sides: RoadSide[]): BusMotion {
 
     const buses = old.buses
       .slice(0, route.busCount)
-      .map((seconds) => secondsAt(timetable, busAt(old.timetable, seconds).distance));
+      .map((seconds) => moveToTimetable(old.timetable, timetable, seconds));
     while (buses.length < route.busCount) {
       buses.push(middleOfLongestGap(buses, roundTripSeconds));
     }
@@ -53,10 +53,16 @@ export function createBusMotion(sides: RoadSide[]): BusMotion {
         .filter((route) => route.intersectionIds.length > 1)
         .map((route) => updateFleet(route, traffic));
     },
-    step(seconds) {
-      for (const { buses, timetable } of fleets) {
+    step(seconds, onArrival) {
+      for (const { route, buses, timetable } of fleets) {
+        const { arrivals, roundTripSeconds } = timetable;
         buses.forEach((time, index) => {
-          buses[index] = (time + seconds) % timetable.roundTripSeconds;
+          buses[index] = (time + seconds) % roundTripSeconds;
+          if (!onArrival) return;
+          for (const arrival of arrivals) {
+            const wait = (arrival.seconds - time + roundTripSeconds) % roundTripSeconds;
+            if (wait > 0 && wait <= seconds) onArrival(route.id, arrival.stopId);
+          }
         });
       }
     },

@@ -1,0 +1,102 @@
+/* On the right, where a wide window has empty land beside the square city. */
+.city-panel {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-sizing: border-box;
+  width: 168px;
+  padding: 14px;
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: 0 2px 14px rgb(30 36 50 / 25%);
+  color: #23262d;
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.city-item {
+  display: flex;
+  flex-direction: column;
+}
+
+.city-label,
+.city-note,
+.city-suffix {
+  color: #5d6370;
+}
+
+.city-value {
+  font-size: 18px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.city-suffix {
+  font-size: 13px;
+  font-weight: 400;
+}
+
+/* Keeps its height while empty, so the panel doesn't jump when a change appears. */
+.city-change {
+  min-height: 1.35em;
+  color: #5d6370;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.city-change[data-tone='good'] {
+  color: #137a3f;
+}
+
+.city-change[data-tone='bad'] {
+  color: #b3261e;
+}
+
+.city-panel h2 {
+  margin: 0;
+  padding-top: 12px;
+  border-top: 1px solid #e2e5ea;
+  font-size: 14px;
+}
+
+.clock-buttons {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.clock-buttons button {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  border: 1px solid #cdd1d8;
+  border-radius: 7px;
+  background: #ffffff;
+  color: inherit;
+  cursor: pointer;
+}
+
+.clock-buttons button:hover {
+  background: #f1f3f6;
+}
+
+.clock-buttons button:focus-visible {
+  outline: 2px solid #1d5fd6;
+  outline-offset: 1px;
+}
+
+.clock-buttons button[aria-pressed='true'] {
+  border-color: #23262d;
+  background: #23262d;
+  color: #ffffff;
+}
+
+.clock-buttons svg {
+  width: 14px;
+  fill: currentColor;
+}

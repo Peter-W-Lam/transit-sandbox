@@ -117,10 +117,12 @@ export function createBusTool(game: Game): BusTool {
     },
     startLine() {
       startOver(null);
+      game.startComparison();
       game.setActiveTool('bus');
     },
     editLine(routeId) {
       startOver(routeId);
+      game.startComparison();
       game.setActiveTool('bus');
     },
     undo() {

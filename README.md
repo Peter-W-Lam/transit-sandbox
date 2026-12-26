@@ -9,7 +9,7 @@ npm install
 npm run dev
 ```
 
-Drag or two-finger scroll to pan. Pinch, or scroll while holding Cmd or Ctrl, to zoom.
+Drag or two-finger scroll to pan. Pinch, or scroll while holding Cmd or Ctrl, to zoom. Press Space to pause.
 
 Run `npm test` for the tests and `npm run build` to type-check and build.
 

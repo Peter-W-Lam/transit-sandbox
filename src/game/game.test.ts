@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { generateCity } from '../city/generateCity';
 import type { Simulate } from '../simulation/types';
+import { DAY_SECONDS, FARE_DOLLARS, FAST_FORWARD_SPEED } from '../simulation/tuning';
+import type { Trip } from '../simulation/types';
 import { createGame } from './game';
 
 const city = generateCity();
@@ -61,5 +63,90 @@ describe('game', () => {
     game.subscribe(listener)();
     game.setActiveTool('bus');
     expect(listener).not.toHaveBeenCalled();
+  });
+});
+
+describe('fares', () => {
+  /** Everyone rides the bus as soon as there is a line. */
+  const simulateRiders: Simulate = (_city, _commuters, routes) => ({
+    traffic: [],
+    trips: routes.flatMap(({ id }) =>
+      Array.from({ length: 10 }, () => ({ ride: { routeId: id } }) as Trip),
+    ),
+  });
+
+  it('come in over the day, and only while there are riders', () => {
+    const game = createGame(city, [], simulateRiders);
+    game.tick(DAY_SECONDS);
+    expect(game.clock).toEqual({ days: 1, balance: 0 });
+
+    const id = game.addRoute(line);
+    game.tick(DAY_SECONDS / 2);
+    expect(game.clock.balance).toBeGreaterThan(0);
+    expect(game.clock.balance).toBeLessThan(10 * FARE_DOLLARS);
+    game.tick(DAY_SECONDS / 2);
+    expect(game.clock.balance).toBeCloseTo(10 * FARE_DOLLARS);
+
+    game.deleteRoute(id);
+    game.tick(DAY_SECONDS);
+    expect(game.clock.balance).toBeCloseTo(10 * FARE_DOLLARS);
+    expect(game.clock.days).toBeCloseTo(3);
+  });
+
+  it('come in without telling listeners', () => {
+    const { game, listener } = setUp();
+    game.tick(1);
+    expect(listener).not.toHaveBeenCalled();
+  });
+});
+
+describe('pausing and fast-forwarding', () => {
+  it('stops the clock and the money while paused', () => {
+    const { game, simulate } = setUp();
+    game.tick(5);
+    const { clock } = game;
+    game.setPaused(true);
+    game.tick(5);
+    expect(game.clock).toEqual(clock);
+
+    game.setPaused(false);
+    game.tick(5);
+    expect(game.clock.days).toBeCloseTo(clock.days * 2);
+    expect(simulate).not.toHaveBeenCalled();
+  });
+
+  it('moves the clock faster, and ends a pause', () => {
+    const { game } = setUp();
+    game.setPaused(true);
+    game.setFastForwarding(true);
+    expect(game.state).toMatchObject({ isPaused: false, isFastForwarding: true });
+    game.tick(DAY_SECONDS / FAST_FORWARD_SPEED);
+    expect(game.clock.days).toBeCloseTo(1);
+  });
+
+  it('keeps going when a line is added, at the same time of day', () => {
+    const { game } = setUp();
+    game.tick(30);
+    const { clock } = game;
+    game.addRoute(line);
+    expect(game.clock).toBe(clock);
+    expect(game.state.isPaused).toBe(false);
+  });
+});
+
+describe('comparison', () => {
+  it('stays put through every change until the next one starts', () => {
+    const { game } = setUp();
+    const start = game.state.simulation;
+    const id = game.addRoute(line);
+    game.updateRoute(id, { busCount: 5 });
+    expect(game.state.comparedTo).toBe(start);
+
+    game.startComparison();
+    expect(game.state.comparedTo).toBe(game.state.simulation);
+    const { simulation } = game.state;
+    game.updateRoute(id, { busCount: 6 });
+    expect(game.state.comparedTo).toBe(simulation);
+    expect(game.state.simulation).not.toBe(simulation);
   });
 });

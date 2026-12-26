@@ -75,6 +75,22 @@ describe('bus motion', () => {
     expect(furthestMove(before, after)).toBeLessThan(0.01);
   });
 
+  it('takes as long to go around when traffic keeps changing slightly', () => {
+    const arrivalsIn = (updateEvery: number) => {
+      const motion = start();
+      let arrivals = 0;
+      for (let frame = 0; frame < 60 * 300; frame++) {
+        if (frame % updateEvery === 0) motion.update([route], trafficAt(8 + (frame % 7) / 1000));
+        motion.step(FRAME, () => arrivals++);
+      }
+      return arrivals;
+    };
+    const steady = arrivalsIn(Infinity);
+    expect(steady).toBeGreaterThan(10);
+    // Buses wait 10 seconds at each stop, so starting over every update would strand them there.
+    expect(Math.abs(arrivalsIn(12) - steady)).toBeLessThanOrEqual(1);
+  });
+
   it('removes the buses of a deleted line', () => {
     const motion = start();
     motion.update([], trafficAt(8));

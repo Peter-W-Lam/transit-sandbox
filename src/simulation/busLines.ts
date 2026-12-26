@@ -11,6 +11,7 @@ import {
 } from './tuning';
 
 export interface BusLine {
+  routeId: number;
   busCount: number;
   /** Buses drive to the end of the route and back again, so there are two. */
   runs: BusRun[];
@@ -18,6 +19,8 @@ export interface BusLine {
 
 /** One direction of a line. */
 export interface BusRun {
+  /** The intersections it passes, in order. */
+  intersectionIds: number[];
   /** The lanes it drives, in order. */
   lanes: number[];
   /** Riders on board along each of those lanes. */
@@ -43,12 +46,13 @@ export interface Ride {
 
 /** Null if the route can't carry anyone yet. */
 export function createBusLine(city: City, route: BusRoute): BusLine | null {
-  const { intersectionIds, stopIds, busCount } = route;
+  const { id: routeId, intersectionIds, stopIds, busCount } = route;
   if (busCount <= 0 || new Set(stopIds).size < 2) return null;
 
   const createRun = (ids: number[]): BusRun => {
     const lanes = ids.slice(1).map((id, index) => laneBetween(city, ids[index], id));
     return {
+      intersectionIds: ids,
       lanes,
       riders: lanes.map(() => 0),
       stops: ids.flatMap((id, position) => {
@@ -58,6 +62,7 @@ export function createBusLine(city: City, route: BusRoute): BusLine | null {
     };
   };
   return {
+    routeId,
     busCount,
     runs: [createRun(intersectionIds), createRun(intersectionIds.toReversed())],
   };

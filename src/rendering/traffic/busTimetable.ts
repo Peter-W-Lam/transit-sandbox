@@ -12,9 +12,16 @@ interface Waypoint extends Point {
   seconds: number;
 }
 
+/** When a bus reaches a stop on its round trip. */
+export interface Arrival {
+  stopId: number;
+  seconds: number;
+}
+
 /** A round trip along a bus line and back, ending where it began. */
 export interface Timetable {
   waypoints: Waypoint[];
+  arrivals: Arrival[];
   roundTripSeconds: number;
 }
 
@@ -32,6 +39,7 @@ export function createTimetable(
   const back = findSides(sides, intersectionIds.toReversed());
   const loop = [...there, ...back];
   const waypoints: Waypoint[] = [];
+  const arrivals: Arrival[] = [];
   let distance = 0;
   let seconds = 0;
 
@@ -55,6 +63,7 @@ export function createTimetable(
     driveTo(start, heading, speed);
     if (stopIds.includes(side.toIntersectionId)) {
       driveTo(move(start, heading, side.length - STOP_SETBACK), heading, speed);
+      arrivals.push({ stopId: side.toIntersectionId, seconds });
       // At the end of the line it lets riders off, then picks up riders going the other way.
       const isEndOfLine = index === there.length - 1 || index === loop.length - 1;
       seconds += SECONDS_PER_STOP * (isEndOfLine ? 2 : 1);
@@ -66,7 +75,7 @@ export function createTimetable(
       driveTo(step, step.heading, speedOn(next));
     }
   });
-  return { waypoints, roundTripSeconds: seconds };
+  return { waypoints, arrivals, roundTripSeconds: seconds };
 }
 
 function findSides(sides: RoadSide[], intersectionIds: number[]): RoadSide[] {
@@ -141,8 +150,24 @@ export function busAt({ waypoints, roundTripSeconds }: Timetable, seconds: numbe
   };
 }
 
+/**
+ * Where a bus is in a new timetable for the same path, given where it was in the old one. A bus
+ * waiting at a stop keeps the time it has already waited.
+ */
+export function moveToTimetable(from: Timetable, to: Timetable, seconds: number): number {
+  const { distance } = busAt(from, seconds);
+  const waited = Math.max(0, seconds - secondsAt(from, distance));
+  return (secondsAt(to, distance) + Math.min(waited, waitAt(to, distance))) % to.roundTripSeconds;
+}
+
+/** How long buses stand still at this point. Zero unless it is a stop. */
+function waitAt({ waypoints }: Timetable, distance: number): number {
+  const here = waypoints.filter((waypoint) => Math.abs(waypoint.distance - distance) < 0.001);
+  return here.length > 1 ? here[here.length - 1].seconds - here[0].seconds : 0;
+}
+
 /** When a bus gets to this point of its round trip. */
-export function secondsAt({ waypoints }: Timetable, distance: number): number {
+function secondsAt({ waypoints }: Timetable, distance: number): number {
   const index = Math.max(1, firstIndex(waypoints, (waypoint) => waypoint.distance >= distance));
   const before = waypoints[index - 1];
   const after = waypoints[index];

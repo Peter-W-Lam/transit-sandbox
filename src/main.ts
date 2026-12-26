@@ -14,16 +14,21 @@ import {
   type Viewport,
 } from './rendering/camera';
 import { createCityPainter } from './rendering/drawCity';
+import { createHomeLayer } from './rendering/drawHomes';
+import { createLightLayer } from './rendering/drawLight';
 import { createRouteLayer } from './rendering/drawRoutes';
 import { createSelectionLayer } from './rendering/drawSelection';
-import { createCarLayer, createCongestionLayer } from './rendering/drawTraffic';
+import { createCarLayer, createCongestionLayer, MAX_STEP_SECONDS } from './rendering/drawTraffic';
 import { attachMapInput } from './rendering/mapInput';
 import type { OverlayLayer } from './rendering/overlay';
+import { timeOfDay, trafficAt } from './simulation/dayCycle';
 import { simulate } from './simulation/simulate';
+import type { SimulationResult } from './simulation/types';
 import { createBusTool } from './tools/busTool';
 import { createInspectTool } from './tools/inspectTool';
 import type { MapPointer, Tool } from './tools/tool';
 import { mountBusPanel } from './ui/busPanel';
+import { mountCityPanel } from './ui/cityPanel';
 
 const map = getCanvas('map');
 const overlay = getCanvas('overlay');
@@ -92,15 +97,42 @@ const paintCity = createCityPainter(city);
 
 /** Bottom to top. */
 const layers: OverlayLayer[] = [
+  createLightLayer(),
   createCongestionLayer(city),
+  createHomeLayer(city, () => (busTool.work.kind === 'edit' ? busTool.work.route.id : null)),
   createRouteLayer(city),
   createCarLayer(city),
   createSelectionLayer(city),
   (ctx, state, frame) => activeTool.draw?.(ctx, state, frame),
 ];
 
+/** Traffic changes too slowly to see the difference between moments closer than this. */
+const TRAFFIC_UPDATE_HOURS = 0.05;
+let shownTraffic: { from: SimulationResult; hour: number; now: SimulationResult['traffic'] } | null =
+  null;
+
+function currentTraffic(): SimulationResult['traffic'] {
+  const from = game.state.simulation;
+  const { hour } = timeOfDay(game.clock.days);
+  if (
+    shownTraffic?.from !== from ||
+    Math.abs(shownTraffic.hour - hour) > TRAFFIC_UPDATE_HOURS
+  ) {
+    shownTraffic = { from, hour, now: trafficAt(from, hour) };
+  }
+  return shownTraffic.now;
+}
+
+let lastFrameTime: number | null = null;
+
 /** The map is only redrawn when the camera moves. The overlay is redrawn every frame. */
 function drawFrame(time: number): void {
+  // Time stops while the page is hidden.
+  const elapsed = lastFrameTime === null ? 0 : (time - lastFrameTime) / 1000;
+  lastFrameTime = time;
+  game.tick(Math.min(elapsed, MAX_STEP_SECONDS));
+  updateCityPanel();
+
   const pixelRatio = window.devicePixelRatio;
   if (mapNeedsDrawing) {
     mapNeedsDrawing = false;
@@ -111,7 +143,13 @@ function drawFrame(time: number): void {
   ctx.resetTransform();
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   applyCamera(ctx, camera, viewport, pixelRatio);
-  const frame = { time, zoom: camera.zoom, view: visibleRect(camera, viewport) };
+  const frame = {
+    time,
+    days: game.clock.days,
+    traffic: currentTraffic(),
+    zoom: camera.zoom,
+    view: visibleRect(camera, viewport),
+  };
   for (const drawLayer of layers) {
     ctx.save();
     drawLayer(ctx, game.state, frame);
@@ -129,7 +167,13 @@ attachMapInput(overlay.canvas, {
   hover,
 });
 window.addEventListener('keydown', (event) => {
-  if (!isTyping(event.target)) activeTool.key?.(event);
+  if (isTyping(event.target)) return;
+  if (event.key === ' ') {
+    event.preventDefault();
+    if (!event.repeat) game.setPaused(!game.state.isPaused);
+    return;
+  }
+  activeTool.key?.(event);
 });
 window.addEventListener('resize', resize);
 game.subscribe(useActiveTool);
@@ -137,6 +181,7 @@ game.subscribe(useActiveTool);
 const ui = document.querySelector<HTMLElement>('#ui');
 if (!ui) throw new Error('Missing the #ui element');
 mountBusPanel(ui, game, busTool);
+const updateCityPanel = mountCityPanel(ui, game);
 
 showToolCursor();
 resize();

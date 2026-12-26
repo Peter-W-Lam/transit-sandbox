@@ -19,8 +19,17 @@ export interface LaneTraffic {
   speed: number;
 }
 
+/** The bus line a commuter rides, and the intersections where they get on and off. */
+export interface BusRide {
+  routeId: number;
+  fromStopId: number;
+  toStopId: number;
+}
+
 export interface Trip {
   mode: Mode;
+  /** Null for drivers. */
+  ride: BusRide | null;
   minutes: number;
   /** Kept for bus riders too, to show the drive they avoided. */
   drivingPath: PathStep[];

@@ -4,7 +4,7 @@ import { backwardLane, forwardLane, laneToStep } from './roadNetwork';
 import { findBestRide, scoreDrive } from './scoring';
 import { createStreets } from './streets';
 import { WORTH_CHANGING } from './tuning';
-import type { Simulate, Trip } from './types';
+import type { BusRide, Simulate, Trip } from './types';
 
 /**
  * Finds a steady state: everyone takes the option that suits them best, given the traffic and
@@ -73,6 +73,7 @@ export const simulate: Simulate = (city, commuters, routes) => {
     join(id);
     return {
       mode: chosenRide ? 'bus' : 'car',
+      ride: chosenRide && describeRide(chosenRide),
       minutes: (chosenRide && ride ? ride : drive).minutes,
       drivingPath: paths[id].lanes.map(laneToStep),
       carScore: drive.scores,
@@ -87,3 +88,11 @@ export const simulate: Simulate = (city, commuters, routes) => {
     trips,
   };
 };
+
+function describeRide({ line, run, from, to }: Ride): BusRide {
+  return {
+    routeId: line.routeId,
+    fromStopId: run.intersectionIds[from],
+    toStopId: run.intersectionIds[to],
+  };
+}

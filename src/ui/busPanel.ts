@@ -1,8 +1,11 @@
 import './busPanel.css';
 import type { BusRoute } from '../city/types';
 import type { Game } from '../game/game';
+import { countRiders, dailyFares } from '../simulation/summary';
 import { isComplete } from '../tools/bus/lineShape';
 import { BUS_COUNT, type BusTool } from '../tools/busTool';
+import { element } from './element';
+import { count, dollars } from './format';
 
 /** Lists every bus line, and holds the controls for drawing, editing and deleting them. */
 export function mountBusPanel(container: HTMLElement, game: Game, busTool: BusTool): void {
@@ -29,7 +32,7 @@ export function mountBusPanel(container: HTMLElement, game: Game, busTool: BusTo
   let shownControls: Controls | null = null;
 
   function update(): void {
-    const { routes, activeTool } = game.state;
+    const { routes, simulation, activeTool } = game.state;
     const work = activeTool === 'bus' ? busTool.work : null;
     const editedId = work?.kind === 'edit' ? work.route.id : null;
 
@@ -38,7 +41,10 @@ export function mountBusPanel(container: HTMLElement, game: Game, busTool: BusTo
     if (routes !== shownRoutes || editedId !== shownRouteId) {
       list.replaceChildren(
         ...(routes.length > 0
-          ? routes.map((route) => createLineItem(route, route.id === editedId, busTool))
+          ? routes.map((route) => {
+              const riders = countRiders(simulation, route.id);
+              return createLineItem(route, riders, route.id === editedId, busTool);
+            })
           : [element('li', { className: 'bus-empty', textContent: 'No lines yet.' })]),
       );
     }
@@ -65,7 +71,12 @@ interface Controls {
   update(): void;
 }
 
-function createLineItem(route: BusRoute, isEdited: boolean, busTool: BusTool): HTMLElement {
+function createLineItem(
+  route: BusRoute,
+  riders: number,
+  isEdited: boolean,
+  busTool: BusTool,
+): HTMLElement {
   const swatch = element('span', { className: 'bus-swatch' });
   swatch.style.background = route.color;
   const item = button('', () => busTool.editLine(route.id), 'bus-line');
@@ -75,7 +86,7 @@ function createLineItem(route: BusRoute, isEdited: boolean, busTool: BusTool): H
     element('span', { className: 'bus-line-name', textContent: lineName(route) }),
     element('span', {
       className: 'bus-line-facts',
-      textContent: `${route.stopIds.length} stops, ${count(route.busCount, 'bus', 'buses')}`,
+      textContent: `${count(riders, 'rider', 'riders')} · ${dollars(dailyFares(riders))}/day`,
     }),
   );
   return element('li', {}, [item]);
@@ -115,6 +126,7 @@ function createDraftControls(busTool: BusTool): Controls {
 
 function createEditControls(busTool: BusTool): Controls {
   const title = element('h3');
+  const stopCount = element('p', { className: 'bus-line-facts' });
   const busCount = element('output');
   const changeBusCount = (change: number) => {
     if (busTool.work.kind === 'edit') busTool.setBusCount(busTool.work.route.busCount + change);
@@ -138,6 +150,7 @@ function createEditControls(busTool: BusTool): Controls {
 
   const root = element('div', {}, [
     title,
+    stopCount,
     element('p', {
       className: 'bus-hint',
       textContent:
@@ -160,7 +173,8 @@ function createEditControls(busTool: BusTool): Controls {
       if (work.kind !== 'edit') return;
       const { route } = work;
       title.textContent = lineName(route);
-      busCount.textContent = String(route.busCount);
+      stopCount.textContent = count(route.stopIds.length, 'stop', 'stops');
+      busCount.textContent =String(route.busCount);
       fewer.disabled = route.busCount <= BUS_COUNT.min;
       more.disabled = route.busCount >= BUS_COUNT.max;
       undo.disabled = !busTool.canUndo;
@@ -172,22 +186,8 @@ function lineName(route: BusRoute): string {
   return `Line ${route.id}`;
 }
 
-function count(amount: number, one: string, many: string): string {
-  return `${amount} ${amount === 1 ? one : many}`;
-}
-
 function button(label: string, onClick: () => void, className = ''): HTMLButtonElement {
   const created = element('button', { type: 'button', textContent: label, className });
   created.addEventListener('click', onClick);
-  return created;
-}
-
-function element<Tag extends keyof HTMLElementTagNameMap>(
-  tag: Tag,
-  properties: Partial<HTMLElementTagNameMap[Tag]> = {},
-  children: Node[] = [],
-): HTMLElementTagNameMap[Tag] {
-  const created = Object.assign(document.createElement(tag), properties);
-  created.append(...children);
   return created;
 }
