@@ -1,59 +1,79 @@
 import type { Rect } from '../../city/types';
 import { palette } from '../palette';
-import { pick } from '../variation';
+import { showsFullDetail } from '../pixelArt/detail';
+import { parseColor } from '../pixelArt/pixels';
+import {
+  carImage,
+  createSprite,
+  drawSprite,
+  headingOf,
+  type Heading,
+  type Sprite,
+} from '../pixelArt/vehicles';
+import { variation } from '../variation';
 import type { CarMotion } from './carMotion';
 
-const CAR = { length: 4.4, width: 1.9 };
+const CAR = { length: 4.4, width: 2.2 };
 
-/** Below this zoom, windows are too small to see. */
-const DETAIL_MIN_ZOOM = 5;
-
-export function drawCars(
+export type CarPainter = (
   ctx: CanvasRenderingContext2D,
   motion: CarMotion,
   view: Rect,
   zoom: number,
-): void {
-  const isDetailed = zoom >= DETAIL_MIN_ZOOM;
+) => void;
 
-  motion.visitCars((car, x, y, headingX, headingY) => {
-    if (!isNear(view, x, y)) return;
-    ctx.globalAlpha = car.opacity;
-    ctx.fillStyle = pick(palette.car, car.id, 0);
+interface VisibleCar {
+  sprite: Sprite;
+  x: number;
+  y: number;
+  opacity: number;
+}
 
-    // Most cars are far away and driving straight, so they can skip the slower drawing below.
-    const isStraight = headingX === 0 || headingY === 0;
-    if (isStraight && !isDetailed) {
-      const width = headingX === 0 ? CAR.width : CAR.length;
-      const height = headingX === 0 ? CAR.length : CAR.width;
-      ctx.fillRect(x - width / 2, y - height / 2, width, height);
+/** Draws cars as pixel art up close, and as plain blocks from far away. */
+export function createCarPainter(): CarPainter {
+  const sprites = palette.car.map((color): Record<Heading, Sprite> => {
+    const sprite = (heading: Heading) => createSprite(carImage(parseColor(color), heading));
+    return {
+      north: sprite('north'),
+      east: sprite('east'),
+      south: sprite('south'),
+      west: sprite('west'),
+    };
+  });
+  const paintOf = (id: number) => Math.floor(variation(id, 0) * palette.car.length);
+
+  return (ctx, motion, view, zoom) => {
+    if (!showsFullDetail(zoom)) {
+      motion.visitCars((car, x, y, headingX, headingY) => {
+        if (!isNear(view, x, y)) return;
+        ctx.globalAlpha = car.opacity;
+        ctx.fillStyle = palette.car[paintOf(car.id)];
+        const isSideways = Math.abs(headingX) >= Math.abs(headingY);
+        const width = isSideways ? CAR.length : CAR.width;
+        const height = isSideways ? CAR.width : CAR.length;
+        ctx.fillRect(x - width / 2, y - height / 2, width, height);
+      });
       return;
     }
 
-    ctx.save();
-    // Turns the car so that it points along the x axis.
-    ctx.transform(headingX, headingY, -headingY, headingX, x, y);
-    if (isDetailed) {
-      drawDetailedCar(ctx);
-    } else {
-      ctx.fillRect(-CAR.length / 2, -CAR.width / 2, CAR.length, CAR.width);
+    const visible: VisibleCar[] = [];
+    motion.visitCars((car, x, y, headingX, headingY) => {
+      if (!isNear(view, x, y)) return;
+      const sprite = sprites[paintOf(car.id)][headingOf(headingX, headingY)];
+      visible.push({ sprite, x, y, opacity: car.opacity });
+    });
+    // Cars stand up from the road, so the ones in front go on top.
+    visible.sort((a, b) => a.y - b.y);
+    ctx.imageSmoothingQuality = 'medium';
+    for (const { sprite, x, y, opacity } of visible) {
+      ctx.globalAlpha = opacity;
+      drawSprite(ctx, sprite, x, y);
     }
-    ctx.restore();
-  });
-}
-
-function drawDetailedCar(ctx: CanvasRenderingContext2D): void {
-  ctx.beginPath();
-  ctx.roundRect(-CAR.length / 2, -CAR.width / 2, CAR.length, CAR.width, 0.5);
-  ctx.fill();
-  ctx.fillStyle = palette.carWindow;
-  const windowWidth = CAR.width - 0.4;
-  ctx.fillRect(0.35, -windowWidth / 2, 0.75, windowWidth);
-  ctx.fillRect(-1.5, -windowWidth / 2, 0.6, windowWidth);
+  };
 }
 
 function isNear(view: Rect, x: number, y: number): boolean {
-  const margin = CAR.length;
+  const margin = CAR.length * 2;
   return (
     x > view.x - margin &&
     x < view.x + view.width + margin &&

@@ -9,7 +9,6 @@ import { dailyFares } from '../../simulation/summary';
 import { createBusMotion } from './busMotion';
 import { createTimetable } from './busTimetable';
 import { createFarePops } from './farePops';
-import { findSwitches } from './homeSwitches';
 import { findRoadSides } from './roadSides';
 
 const city = generateCity();
@@ -98,26 +97,5 @@ describe('fare pops through the day', () => {
       expect(pops > collected).toBe(stopsUsed(end).has(stopId));
       collected = pops;
     }
-  });
-});
-
-describe('home switches', () => {
-  const before = simulate(city, commuters, []);
-  const after = simulate(city, commuters, [route]);
-
-  it('finds everyone who takes a new line', () => {
-    const switches = findSwitches(before, after);
-    expect(switches).toHaveLength(after.trips.filter(({ ride }) => ride).length);
-    expect(switches.every(({ routeId }) => routeId === route.id)).toBe(true);
-  });
-
-  it('finds everyone who goes back to driving', () => {
-    const switches = findSwitches(after, before);
-    expect(switches).toHaveLength(findSwitches(before, after).length);
-    expect(switches.every(({ routeId }) => routeId === null)).toBe(true);
-  });
-
-  it('finds nobody when nothing changed', () => {
-    expect(findSwitches(after, after)).toEqual([]);
   });
 });

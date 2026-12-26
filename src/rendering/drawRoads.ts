@@ -1,186 +1,177 @@
-import { LANE_WIDTH, type City, type Intersection, type RoadSegment } from '../city/types';
-import type { DrawingContext } from './drawingContext';
+import {
+  LANE_WIDTH,
+  type City,
+  type Intersection,
+  type RoadSegment,
+  type Side,
+} from '../city/types';
 import { palette } from './palette';
+import type { Detail } from './pixelArt/detail';
+import {
+  fillRect,
+  parseColor,
+  toPixels,
+  type PixelImage,
+  type PixelRect,
+} from './pixelArt/pixels';
 
-const CROSSWALK = { gapFromCorner: 1.2, length: 3, stripe: 0.6 };
-const STOP_LINE_OFFSET = CROSSWALK.gapFromCorner + CROSSWALK.length + 1;
+const SIDEWALK = parseColor(palette.sidewalk);
+const CURB = parseColor(palette.curb);
+const ASPHALT = parseColor(palette.asphalt);
+const ROAD_PAINT = parseColor(palette.roadPaint);
+const CENTER_LINE = parseColor(palette.centerLine);
 
-/** Streets meeting at an intersection, and the size of the asphalt box where they cross. */
-interface Junction {
+/** All in art pixels. */
+const CORNER_RADIUS = 4;
+const DASH = { length: 5, cycle: 12 };
+/** How far lane markings stay away from a crossing. */
+const MARKING_SETBACK = 9;
+
+/** How wide the streets meeting at an intersection are, in meters. */
+interface Crossing {
   at: Intersection;
   roadwayWidth: number;
   roadwayHeight: number;
   streetWidth: number;
   streetHeight: number;
-  east?: RoadSegment;
-  west?: RoadSegment;
-  north?: RoadSegment;
-  south?: RoadSegment;
+  /** Which sides have a street. Crossings at the edge of the city are missing one or two. */
+  arms: Set<Side>;
 }
 
 const roadwayOf = (segment: RoadSegment) => segment.carLanes * LANE_WIDTH;
-const isArterial = (segment: RoadSegment) => segment.carLanes > 2;
 
-export function drawRoads(ctx: DrawingContext, city: City): void {
-  const junctions = findJunctions(city);
-  drawSidewalks(ctx, city, junctions);
-  drawAsphalt(ctx, city, junctions);
-  drawMarkings(ctx, city, junctions);
+export function drawRoads(image: PixelImage, city: City, detail: Detail): void {
+  const crossings = measureCrossings(city);
+  for (const segment of city.segments) {
+    fillRect(image, strip(city, segment, segment.width), SIDEWALK);
+  }
+  for (const { at, streetWidth, streetHeight } of crossings) {
+    fillRect(image, around(at, streetWidth, streetHeight), SIDEWALK);
+  }
+  for (const segment of city.segments) {
+    fillRect(image, grow(strip(city, segment, roadwayOf(segment)), 1), CURB);
+  }
+  for (const crossing of crossings) drawCorners(image, crossing);
+  for (const segment of city.segments) {
+    fillRect(image, strip(city, segment, roadwayOf(segment)), ASPHALT);
+  }
+  for (const { at, roadwayWidth, roadwayHeight } of crossings) {
+    fillRect(image, around(at, roadwayWidth, roadwayHeight), ASPHALT);
+  }
+  if (detail === 'full') {
+    for (const segment of city.segments) drawMarkings(image, segment, crossings);
+  }
 }
 
-function findJunctions(city: City): Junction[] {
-  const junctions = city.intersections.map(
-    (at): Junction => ({ at, roadwayWidth: 0, roadwayHeight: 0, streetWidth: 0, streetHeight: 0 }),
+function measureCrossings(city: City): Crossing[] {
+  const crossings = city.intersections.map(
+    (at): Crossing => ({
+      at,
+      roadwayWidth: 0,
+      roadwayHeight: 0,
+      streetWidth: 0,
+      streetHeight: 0,
+      arms: new Set(),
+    }),
   );
   for (const segment of city.segments) {
-    const from = junctions[segment.from];
-    const to = junctions[segment.to];
-    const horizontal = segment.orientation === 'horizontal';
-    from[horizontal ? 'east' : 'south'] = segment;
-    to[horizontal ? 'west' : 'north'] = segment;
-    for (const junction of [from, to]) {
-      if (horizontal) {
-        junction.roadwayHeight = Math.max(junction.roadwayHeight, roadwayOf(segment));
-        junction.streetHeight = Math.max(junction.streetHeight, segment.width);
+    const isHorizontal = segment.orientation === 'horizontal';
+    crossings[segment.from].arms.add(isHorizontal ? 'east' : 'south');
+    crossings[segment.to].arms.add(isHorizontal ? 'west' : 'north');
+    for (const id of [segment.from, segment.to]) {
+      const crossing = crossings[id];
+      if (isHorizontal) {
+        crossing.roadwayHeight = Math.max(crossing.roadwayHeight, roadwayOf(segment));
+        crossing.streetHeight = Math.max(crossing.streetHeight, segment.width);
       } else {
-        junction.roadwayWidth = Math.max(junction.roadwayWidth, roadwayOf(segment));
-        junction.streetWidth = Math.max(junction.streetWidth, segment.width);
+        crossing.roadwayWidth = Math.max(crossing.roadwayWidth, roadwayOf(segment));
+        crossing.streetWidth = Math.max(crossing.streetWidth, segment.width);
       }
     }
   }
-  return junctions;
+  return crossings;
 }
 
-/** Adds a strip centered on the segment, running from intersection center to center. */
-function addStrip(
-  ctx: DrawingContext,
-  city: City,
-  segment: RoadSegment,
-  width: number,
-): void {
+/** A band along the middle of a street, from one intersection's center to the other's. */
+function strip(city: City, segment: RoadSegment, width: number): PixelRect {
   const from = city.intersections[segment.from];
-  if (segment.orientation === 'horizontal') {
-    ctx.rect(from.x, from.y - width / 2, segment.length, width);
-  } else {
-    ctx.rect(from.x - width / 2, from.y, width, segment.length);
-  }
-}
-
-function drawSidewalks(ctx: DrawingContext, city: City, junctions: Junction[]): void {
-  ctx.beginPath();
-  for (const segment of city.segments) addStrip(ctx, city, segment, segment.width);
-  for (const { at, streetWidth, streetHeight } of junctions) {
-    ctx.rect(at.x - streetWidth / 2, at.y - streetHeight / 2, streetWidth, streetHeight);
-  }
-  ctx.fillStyle = palette.sidewalk;
-  ctx.fill();
-}
-
-function drawAsphalt(ctx: DrawingContext, city: City, junctions: Junction[]): void {
-  ctx.fillStyle = palette.asphalt;
-  ctx.beginPath();
-  for (const segment of city.segments) addStrip(ctx, city, segment, roadwayOf(segment));
-  for (const { at, roadwayWidth, roadwayHeight } of junctions) {
-    ctx.rect(at.x - roadwayWidth / 2, at.y - roadwayHeight / 2, roadwayWidth, roadwayHeight);
-  }
-  ctx.fill();
-
-  // Rounds off the curb wherever two streets meet at a corner.
-  ctx.beginPath();
-  for (const junction of junctions) {
-    for (const [arm, directionX] of [[junction.east, 1], [junction.west, -1]] as const) {
-      for (const [crossArm, directionY] of [[junction.south, 1], [junction.north, -1]] as const) {
-        if (!arm || !crossArm) continue;
-        const radius = 2.6;
-        const x = junction.at.x + (directionX * junction.roadwayWidth) / 2;
-        const y = junction.at.y + (directionY * junction.roadwayHeight) / 2;
-        ctx.moveTo(x, y);
-        ctx.lineTo(x + directionX * radius, y);
-        ctx.quadraticCurveTo(x, y, x, y + directionY * radius);
-        ctx.closePath();
+  const to = city.intersections[segment.to];
+  return segment.orientation === 'horizontal'
+    ? {
+        left: toPixels(from.x),
+        right: toPixels(to.x),
+        top: toPixels(from.y - width / 2),
+        bottom: toPixels(from.y + width / 2),
       }
-    }
-  }
-  ctx.fill();
+    : {
+        left: toPixels(from.x - width / 2),
+        right: toPixels(from.x + width / 2),
+        top: toPixels(from.y),
+        bottom: toPixels(to.y),
+      };
 }
 
-function drawMarkings(ctx: DrawingContext, city: City, junctions: Junction[]): void {
-  const centerLines = new Path2D();
-  const laneDashes = new Path2D();
-  const stopLines = new Path2D();
-  const crosswalks = new Path2D();
-
-  for (const segment of city.segments) {
-    const horizontal = segment.orientation === 'horizontal';
-    const from = junctions[segment.from];
-    const to = junctions[segment.to];
-    const axis = horizontal ? from.at.y : from.at.x;
-    const start = horizontal
-      ? from.at.x + from.roadwayWidth / 2
-      : from.at.y + from.roadwayHeight / 2;
-    const end = horizontal ? to.at.x - to.roadwayWidth / 2 : to.at.y - to.roadwayHeight / 2;
-
-    // Adds a line in the segment's own terms: distance along it, offset from its center.
-    const addLine = (path: Path2D, a: number, offsetA: number, b: number, offsetB: number) => {
-      if (horizontal) {
-        path.moveTo(a, axis + offsetA);
-        path.lineTo(b, axis + offsetB);
-      } else {
-        path.moveTo(axis + offsetA, a);
-        path.lineTo(axis + offsetB, b);
-      }
-    };
-
-    const lineStart = start + STOP_LINE_OFFSET;
-    const lineEnd = end - STOP_LINE_OFFSET;
-    const halfRoadway = roadwayOf(segment) / 2;
-
-    if (isArterial(segment)) {
-      addLine(centerLines, lineStart, -0.25, lineEnd, -0.25);
-      addLine(centerLines, lineStart, 0.25, lineEnd, 0.25);
-      for (let lane = 1; lane < segment.carLanes / 2; lane++) {
-        addLine(laneDashes, lineStart, -lane * LANE_WIDTH, lineEnd, -lane * LANE_WIDTH);
-        addLine(laneDashes, lineStart, lane * LANE_WIDTH, lineEnd, lane * LANE_WIDTH);
-      }
-    } else {
-      addLine(laneDashes, lineStart, 0, lineEnd, 0);
-    }
-
-    // Traffic keeps right: eastbound cars are south of center, southbound cars west of it.
-    const towardEnd = horizontal ? 1 : -1;
-    addLine(stopLines, lineEnd, 0, lineEnd, towardEnd * halfRoadway);
-    addLine(stopLines, lineStart, 0, lineStart, -towardEnd * halfRoadway);
-
-    const inset = halfRoadway - CROSSWALK.stripe / 2;
-    const crossingOffset = CROSSWALK.gapFromCorner + CROSSWALK.length / 2;
-    if (hasSignal(from)) {
-      addLine(crosswalks, start + crossingOffset, -inset, start + crossingOffset, inset);
-    }
-    if (hasSignal(to)) {
-      addLine(crosswalks, end - crossingOffset, -inset, end - crossingOffset, inset);
-    }
-  }
-
-  ctx.save();
-  ctx.lineCap = 'butt';
-  ctx.lineWidth = 0.18;
-  ctx.strokeStyle = palette.centerLine;
-  ctx.stroke(centerLines);
-
-  ctx.strokeStyle = palette.laneMarking;
-  ctx.setLineDash([3, 4]);
-  ctx.stroke(laneDashes);
-
-  ctx.setLineDash([]);
-  ctx.lineWidth = 0.45;
-  ctx.stroke(stopLines);
-
-  ctx.setLineDash([CROSSWALK.stripe, CROSSWALK.stripe]);
-  ctx.lineWidth = CROSSWALK.length;
-  ctx.stroke(crosswalks);
-  ctx.restore();
+function around({ x, y }: Intersection, width: number, height: number): PixelRect {
+  return {
+    left: toPixels(x - width / 2),
+    right: toPixels(x + width / 2),
+    top: toPixels(y - height / 2),
+    bottom: toPixels(y + height / 2),
+  };
 }
 
-function hasSignal({ north, east, south, west }: Junction): boolean {
-  return [north, east, south, west].some((segment) => segment && isArterial(segment));
+function grow({ left, top, right, bottom }: PixelRect, amount: number): PixelRect {
+  return {
+    left: left - amount,
+    top: top - amount,
+    right: right + amount,
+    bottom: bottom + amount,
+  };
+}
+
+/** Rounds off the curb where two streets meet. */
+function drawCorners(image: PixelImage, crossing: Crossing): void {
+  const { arms } = crossing;
+  const box = around(crossing.at, crossing.roadwayWidth, crossing.roadwayHeight);
+  fillRect(image, grow(box, CORNER_RADIUS + 1), (x, y) => {
+    const outsideX = Math.max(box.left - x - 1, x - box.right);
+    const outsideY = Math.max(box.top - y - 1, y - box.bottom);
+    if (outsideX < 0 || outsideY < 0) return null;
+    if (!arms.has(x < box.left ? 'west' : 'east')) return null;
+    if (!arms.has(y < box.top ? 'north' : 'south')) return null;
+    // Measured from the middle of the circle that the curb curves around.
+    const reach = Math.hypot(CORNER_RADIUS - outsideX, CORNER_RADIUS - outsideY);
+    if (reach > CORNER_RADIUS + 0.5) return ASPHALT;
+    return reach > CORNER_RADIUS - 0.7 ? CURB : null;
+  });
+}
+
+function drawMarkings(image: PixelImage, segment: RoadSegment, crossings: Crossing[]): void {
+  const from = crossings[segment.from];
+  const to = crossings[segment.to];
+  const isHorizontal = segment.orientation === 'horizontal';
+  const box = (crossing: Crossing) =>
+    around(crossing.at, crossing.roadwayWidth, crossing.roadwayHeight);
+  const start = (isHorizontal ? box(from).right : box(from).bottom) + MARKING_SETBACK;
+  const end = (isHorizontal ? box(to).left : box(to).top) - MARKING_SETBACK;
+  const middle = toPixels(isHorizontal ? from.at.y : from.at.x);
+  const lane = toPixels(LANE_WIDTH);
+
+  /** Two pixels wide, `offset` away from the middle of the street. */
+  const drawLine = (offset: number, color: number, isDashed: boolean) => {
+    const across = middle + offset;
+    const rect = isHorizontal
+      ? { left: start, right: end, top: across - 1, bottom: across + 1 }
+      : { left: across - 1, right: across + 1, top: start, bottom: end };
+    fillRect(image, rect, (x, y) =>
+      isDashed && ((isHorizontal ? x : y) - start) % DASH.cycle >= DASH.length ? null : color,
+    );
+  };
+
+  const isArterial = segment.carLanes > 2;
+  drawLine(0, isArterial ? CENTER_LINE : ROAD_PAINT, !isArterial);
+  for (let index = 1; index < segment.carLanes / 2; index++) {
+    drawLine(index * lane, ROAD_PAINT, true);
+    drawLine(-index * lane, ROAD_PAINT, true);
+  }
 }

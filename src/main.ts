@@ -15,7 +15,6 @@ import {
 } from './rendering/camera';
 import { createCityPainter } from './rendering/drawCity';
 import { createGrowthLayer } from './rendering/drawGrowth';
-import { createHomeLayer } from './rendering/drawHomes';
 import { createLightLayer } from './rendering/drawLight';
 import { createRouteLayer } from './rendering/drawRoutes';
 import { createSelectionLayer } from './rendering/drawSelection';
@@ -101,7 +100,6 @@ const layers: OverlayLayer[] = [
   createLightLayer(),
   createCongestionLayer(city),
   createGrowthLayer(),
-  createHomeLayer(city, () => (busTool.work.kind === 'edit' ? busTool.work.route.id : null)),
   createRouteLayer(city),
   createCarLayer(city),
   createSelectionLayer(city),
