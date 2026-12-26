@@ -1,6 +1,7 @@
 import type { BusRoute } from '../city/types';
 import type { Game } from '../game/game';
 import { drawLine, drawStops, lineSpacingAt, lineWidthAt } from '../rendering/drawRoutes';
+import { stopAtCrossings, stopsToShare } from './bus/crossings';
 import {
   changeDraft,
   changeFinishedLine,
@@ -82,9 +83,17 @@ export function createBusTool(game: Game): BusTool {
     return work.kind === 'edit' ? work.route : work.line;
   }
 
-  function setLine({ intersectionIds, stopIds }: LineShape): void {
+  function otherRoutes(): readonly BusRoute[] {
+    return game.state.routes.filter(({ id }) => id !== editedRouteId);
+  }
+
+  function setLine(line: LineShape): void {
+    const { intersectionIds, stopIds } = line;
     if (editedRouteId === null) draft = { intersectionIds, stopIds };
-    else game.updateRoute(editedRouteId, { intersectionIds, stopIds });
+    else {
+      const shared = stopsToShare(currentLine(), line, otherRoutes());
+      game.updateRoute(editedRouteId, { intersectionIds, stopIds }, shared);
+    }
     notify();
   }
 
@@ -92,7 +101,9 @@ export function createBusTool(game: Game): BusTool {
     const line = currentLine();
     if (preview?.line !== line || preview.hovered !== intersectionId) {
       const change = editedRouteId === null ? changeDraft : changeFinishedLine;
-      preview = { line, hovered: intersectionId, next: change(network, line, intersectionId) };
+      const changed = change(network, line, intersectionId);
+      const next = changed && stopAtCrossings(line, changed, otherRoutes());
+      preview = { line, hovered: intersectionId, next };
     }
     return preview.next;
   }
@@ -133,8 +144,12 @@ export function createBusTool(game: Game): BusTool {
       const work = currentWork();
       if (work.kind !== 'draft' || !isComplete(work.line)) return;
       const { intersectionIds, stopIds } = work.line;
+      const shared = stopsToShare(EMPTY_LINE, work.line, game.state.routes);
       close();
-      game.addRoute({ intersectionIds, stopIds, color: work.color, busCount: BUS_COUNT.default });
+      game.addRoute(
+        { intersectionIds, stopIds, color: work.color, busCount: BUS_COUNT.default },
+        shared,
+      );
     },
     setBusCount(count) {
       if (editedRouteId === null) return;

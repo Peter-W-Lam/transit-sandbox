@@ -147,3 +147,32 @@ describe('editing a line', () => {
     expect(game.state.routes[0].intersectionIds).toHaveLength(7);
   });
 });
+
+describe('lines that cross', () => {
+  it('both get a stop at the crossing, in one change', () => {
+    const { game, tool, simulate, click } = setUp();
+    const draw = (...ends: [number, number][]) => {
+      tool.startLine();
+      for (const [column, row] of ends) click(column, row);
+      tool.finishLine();
+    };
+    draw([0, 5], [10, 5]);
+    expect(game.state.routes[0].stopIds).not.toContain(at(5, 5));
+
+    simulate.mockClear();
+    draw([5, 0], [5, 10]);
+    expect(simulate).toHaveBeenCalledTimes(1);
+    for (const { stopIds } of game.state.routes) expect(stopIds).toContain(at(5, 5));
+  });
+
+  it('connect when an edit makes them cross', () => {
+    const { game, tool, click, routeId } = setUpWithLine();
+    tool.startLine();
+    click(9, 2);
+    click(9, 9);
+    tool.finishLine();
+    tool.editLine(routeId);
+    click(10, 5);
+    for (const { stopIds } of game.state.routes) expect(stopIds).toContain(at(9, 5));
+  });
+});

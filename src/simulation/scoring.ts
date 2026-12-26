@@ -13,6 +13,7 @@ import {
   PARKING_DOLLARS,
   PARKING_MINUTES,
   SECONDS_PER_STOP,
+  TRANSFER_DISCOMFORT,
   WALKING_DISCOMFORT,
   WALKING_SPEED,
 } from './tuning';
@@ -71,15 +72,15 @@ export function findBestRide(
   fare: number,
 ): RideOption | null {
   let best: RideOption | null = null;
-  // Rides on the same line come one after another, so only the last line's headway is needed.
-  let line: BusLine | null = null;
-  let headway = 0;
+  // Traffic stays the same while one commuter decides, so each line's headway does too.
+  const headways = new Map<BusLine, number>();
+  const headwayOf = (line: BusLine) => {
+    const headway = headways.get(line) ?? buses.headway(line);
+    headways.set(line, headway);
+    return headway;
+  };
   for (const ride of rides) {
-    if (ride.line !== line) {
-      line = ride.line;
-      headway = buses.headway(line);
-    }
-    const option = scoreRide(commuter, ride, headway, buses, fare);
+    const option = scoreRide(commuter, ride, headwayOf, buses, fare);
     if (!best || option.total < best.total) best = { ...option, ride };
   }
   return best;
@@ -88,29 +89,36 @@ export function findBestRide(
 function scoreRide(
   commuter: Commuter,
   ride: Ride,
-  headway: number,
+  headwayOf: (line: BusLine) => number,
   buses: BusTimes,
   fare: number,
 ): Option {
-  const { run, from, to, stopsBetween, walkMeters } = ride;
-  const seats = seatsPassing(headway);
-  let ridingSeconds = stopsBetween * SECONDS_PER_STOP;
+  const { legs, walkMeters } = ride;
+  let busSeconds = 0;
   let delay = 0;
   let crowding = 0;
-  for (let leg = from; leg < to; leg++) {
-    const lane = run.lanes[leg];
-    const seconds = buses.laneSeconds(lane);
-    const load = (run.riders[leg] + CARS_PER_COMMUTER) / seats;
-    ridingSeconds += seconds;
-    delay += buses.laneDelay(lane);
-    crowding += seconds * CROWDING.strength * load ** CROWDING.power;
+  for (const { line, run, from, to, stopsBetween } of legs) {
+    const headway = headwayOf(line);
+    const seats = seatsPassing(headway);
+    busSeconds += headway / 2 + stopsBetween * SECONDS_PER_STOP;
+    for (let position = from; position < to; position++) {
+      const lane = run.lanes[position];
+      const seconds = buses.laneSeconds(lane);
+      const load = (run.riders[position] + CARS_PER_COMMUTER) / seats;
+      busSeconds += seconds;
+      delay += buses.laneDelay(lane);
+      crowding += seconds * CROWDING.strength * load ** CROWDING.power;
+    }
   }
   const walkMinutes = walkMeters / WALKING_SPEED / 60;
-  const minutes = walkMinutes + (headway / 2 + ridingSeconds) / 60;
+  const minutes = walkMinutes + busSeconds / 60;
   return weigh(commuter, minutes, {
     time: minutes,
     cost: fare,
-    comfort: walkMinutes * WALKING_DISCOMFORT + crowding / 60,
+    comfort:
+      walkMinutes * WALKING_DISCOMFORT +
+      crowding / 60 +
+      (legs.length - 1) * TRANSFER_DISCOMFORT,
     reliability: (delay / 60) * BUS_DELAY_UNRELIABILITY,
   });
 }

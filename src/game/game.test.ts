@@ -72,7 +72,7 @@ describe('fares', () => {
     fare,
     traffic: [],
     trips: routes.flatMap(({ id }) =>
-      Array.from({ length: 10 }, () => ({ ride: { routeId: id } }) as Trip),
+      Array.from({ length: 10 }, () => ({ ride: [{ routeId: id }] }) as Partial<Trip> as Trip),
     ),
   });
 

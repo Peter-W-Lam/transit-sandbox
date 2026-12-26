@@ -65,6 +65,12 @@ export const MAX_WALK_METERS = 320;
 /** Penalty for each minute of walking, on top of the time it takes. */
 export const WALKING_DISCOMFORT = 0.3;
 
+/** Penalty for changing buses, on top of the wait for the second one. The second ride is free. */
+export const TRANSFER_DISCOMFORT = 1;
+
+/** Commuters only consider this many places to change between each pair of lines. */
+export const TRANSFERS_PER_LINE_PAIR = 2;
+
 /** Seats that go by in this many minutes are the seats commuters compete for. */
 export const RUSH_MINUTES = 15;
 export const SEATS_PER_BUS = 20;

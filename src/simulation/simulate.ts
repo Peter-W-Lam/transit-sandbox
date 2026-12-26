@@ -1,4 +1,4 @@
-import { changeRiders, createBusLine, createBusTimes, findRides, type Ride } from './busLines';
+import { changeRiders, createBusLine, createBusTimes, createRideFinder, type Ride } from './busLines';
 import { findBetterPath, settle, settleDrivers } from './driving';
 import { backwardLane, forwardLane, laneToStep } from './roadNetwork';
 import { findBestRide, scoreDrive } from './scoring';
@@ -20,8 +20,9 @@ export const simulate: Simulate = (city, commuters, routes, fare = FARE_DOLLARS.
   const paths = [...settledPaths];
   paths.forEach(streets.addDriver);
   const chosenRides = commuters.map((): Ride | null => null);
+  const findRides = createRideFinder(lines);
   const availableRides = addresses.map(({ homePoint, workPoint }) =>
-    findRides(lines, homePoint, workPoint),
+    findRides(homePoint, workPoint),
   );
 
   const leave = (id: number) => {
@@ -90,10 +91,10 @@ export const simulate: Simulate = (city, commuters, routes, fare = FARE_DOLLARS.
   };
 };
 
-function describeRide({ line, run, from, to }: Ride): BusRide {
-  return {
+function describeRide({ legs }: Ride): BusRide {
+  return legs.map(({ line, run, from, to }) => ({
     routeId: line.routeId,
     fromStopId: run.intersectionIds[from],
     toStopId: run.intersectionIds[to],
-  };
+  })) as BusRide;
 }

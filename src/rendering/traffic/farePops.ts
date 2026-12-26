@@ -50,8 +50,11 @@ export function createFarePops(city: City): FarePops {
       ridersAt = new Map();
       for (const { ride } of trips) {
         if (!ride) continue;
-        ridersFrom(ride.routeId, ride.fromStopId).toWork++;
-        ridersFrom(ride.routeId, ride.toStopId).toHome++;
+        // Riders pay when they first get on. Changing buses is free.
+        const first = ride[0];
+        const last = ride[ride.length - 1];
+        ridersFrom(first.routeId, first.fromStopId).toWork++;
+        ridersFrom(last.routeId, last.toStopId).toHome++;
       }
       waiting = new Map([...waiting].filter(([key]) => ridersAt.has(key)));
     },

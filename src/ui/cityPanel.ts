@@ -13,6 +13,8 @@ interface Stat {
   value(summary: CitySummary): number;
   decimals: number;
   better: 'higher' | 'lower';
+  /** More detail, or an empty string when there is nothing to add. */
+  note?(summary: CitySummary): string;
 }
 
 const STATS: Stat[] = [
@@ -22,6 +24,7 @@ const STATS: Stat[] = [
     value: ({ riders }) => riders,
     decimals: 0,
     better: 'higher',
+    note: ({ transfers }) => (transfers > 0 ? `${transfers} change buses` : ''),
   },
   {
     label: 'Average commute',
@@ -51,12 +54,14 @@ export function mountCityPanel(container: HTMLElement, game: Game): () => void {
   const stats = STATS.map((stat) => {
     const value = element('span');
     const suffix = element('span', { className: 'city-suffix', textContent: stat.suffix(game) });
+    const note = element('span', { className: 'city-note' });
     const change = element('span', { className: 'city-change' });
     const root = createItem(stat.label, [
       element('span', { className: 'city-value' }, [value, suffix]),
+      note,
       change,
     ]);
-    return { stat, value, change, root };
+    return { stat, value, note, change, root };
   });
   const panel = element('section', { className: 'city-panel' }, [
     clock.root,
@@ -86,8 +91,9 @@ export function mountCityPanel(container: HTMLElement, game: Game): () => void {
       incomeChange,
       hasChanged ? describeChange(oldIncome, newIncome, 0, 'higher', '$') : null,
     );
-    for (const { stat, value, change } of stats) {
+    for (const { stat, value, note, change } of stats) {
       value.textContent = stat.value(now).toFixed(stat.decimals);
+      note.textContent = stat.note?.(now) ?? '';
       showChange(
         change,
         hasChanged

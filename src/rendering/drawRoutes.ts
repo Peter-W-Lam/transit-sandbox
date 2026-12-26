@@ -18,7 +18,7 @@ export function lineSpacingAt(zoom: number): number {
   return lineWidthAt(zoom) + (2 * OUTLINE_PIXELS) / zoom;
 }
 
-/** Draws finished bus routes and their stops. */
+/** Draws finished bus routes, their stops, and where riders can change between them. */
 export function createRouteLayer(city: City): OverlayLayer {
   const network = createRoadNetwork(city);
   let placedRoutes: GameState['routes'] | null = null;
@@ -41,7 +41,38 @@ export function createRouteLayer(city: City): OverlayLayer {
       );
       drawStops(ctx, stops, route.color, zoom);
     }
+    drawTransfers(ctx, city, routes, zoom);
   };
+}
+
+const TRANSFER_COLOR = '#1c1f26';
+
+/** A bigger, dark ring wherever two or more lines stop at the same intersection. */
+function drawTransfers(
+  ctx: CanvasRenderingContext2D,
+  city: City,
+  routes: GameState['routes'],
+  zoom: number,
+): void {
+  const lineCounts = new Map<number, number>();
+  for (const id of routes.flatMap(({ stopIds }) => stopIds)) {
+    lineCounts.set(id, (lineCounts.get(id) ?? 0) + 1);
+  }
+  const width = lineWidthAt(zoom);
+  ctx.beginPath();
+  for (const [id, lineCount] of lineCounts) {
+    if (lineCount < 2) continue;
+    const { x, y } = city.intersections[id];
+    // Lines that share a street run side by side, so the ring grows to reach all of them.
+    const radius = width * 1.1 + ((lineCount - 1) * lineSpacingAt(zoom)) / 2;
+    ctx.moveTo(x + radius, y);
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+  }
+  ctx.fillStyle = '#ffffff';
+  ctx.fill();
+  ctx.lineWidth = width * 0.6;
+  ctx.strokeStyle = TRANSFER_COLOR;
+  ctx.stroke();
 }
 
 export function drawLine(

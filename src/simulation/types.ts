@@ -19,12 +19,15 @@ export interface LaneTraffic {
   speed: number;
 }
 
-/** The bus line a commuter rides, and the intersections where they get on and off. */
-export interface BusRide {
+/** A ride on one bus line, and the intersections where the commuter gets on and off. */
+export interface BusLeg {
   routeId: number;
   fromStopId: number;
   toStopId: number;
 }
+
+/** How a commuter gets to work by bus: one leg, or two if they change lines on the way. */
+export type BusRide = [BusLeg] | [BusLeg, BusLeg];
 
 export interface Trip {
   mode: Mode;

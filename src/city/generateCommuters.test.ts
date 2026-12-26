@@ -10,8 +10,8 @@ describe('generateCommuters', () => {
     expect(generateCommuters(city)).toEqual(commuters);
   });
 
-  it('creates 500 commuters whose ids are their positions', () => {
-    expect(commuters.map(({ id }) => id)).toEqual(Array.from({ length: 500 }, (_, id) => id));
+  it('creates 600 commuters whose ids are their positions', () => {
+    expect(commuters.map(({ id }) => id)).toEqual(Array.from({ length: 600 }, (_, id) => id));
   });
 
   it('sends everyone from a home of their own to a workplace', () => {

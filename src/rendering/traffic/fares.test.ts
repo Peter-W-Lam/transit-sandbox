@@ -79,7 +79,7 @@ describe('fare pops', () => {
 describe('fare pops through the day', () => {
   const { trips } = simulate(city, commuters, [route]);
   const stopsUsed = (end: 'fromStopId' | 'toStopId') =>
-    new Set(trips.flatMap(({ ride }) => (ride ? [ride[end]] : [])));
+    new Set(trips.flatMap(({ ride }) => (ride ? [ride[0][end]] : [])));
 
   it.each([
     ['near home in the morning', 0, 'fromStopId'],

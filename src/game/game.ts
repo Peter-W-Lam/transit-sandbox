@@ -4,6 +4,9 @@ import { dailyFares } from '../simulation/summary';
 import { DAY_SECONDS, FARE_DOLLARS, FAST_FORWARD_SPEED } from '../simulation/tuning';
 import type { Simulate, SimulationResult } from '../simulation/types';
 
+/** Stops for lines to have from now on, by route id. */
+export type StopChanges = ReadonlyMap<number, number[]>;
+
 export type ToolName = 'inspect' | 'bus';
 
 export interface GameState {
@@ -40,9 +43,16 @@ export interface Game {
   readonly clock: GameClock;
   /** Lets real time pass, which moves the clock and brings in fares unless the game is paused. */
   tick(seconds: number): void;
-  /** Adds a finished route and returns its id. */
-  addRoute(route: Omit<BusRoute, 'id'>): number;
-  updateRoute(id: number, changes: Partial<Omit<BusRoute, 'id'>>): void;
+  /**
+   * Adds a finished route and returns its id. `otherStops` replaces the stops of the routes it
+   * lists, all in the same change.
+   */
+  addRoute(route: Omit<BusRoute, 'id'>, otherStops?: StopChanges): number;
+  updateRoute(
+    id: number,
+    changes: Partial<Omit<BusRoute, 'id'>>,
+    otherStops?: StopChanges,
+  ): void;
   deleteRoute(id: number): void;
   /** Keeps to the lowest and highest fares allowed. */
   setFare(fare: number): void;
@@ -94,6 +104,11 @@ export function createGame(city: City, commuters: readonly Commuter[], simulate:
     rerun({ routes }, false);
   }
 
+  function withStops(routes: readonly BusRoute[], stops?: StopChanges): readonly BusRoute[] {
+    if (!stops || stops.size === 0) return routes;
+    return routes.map((route) => ({ ...route, stopIds: stops.get(route.id) ?? route.stopIds }));
+  }
+
   function requireRoute(id: number): void {
     if (!state.routes.some((route) => route.id === id)) throw new Error(`No bus route ${id}`);
   }
@@ -112,15 +127,15 @@ export function createGame(city: City, commuters: readonly Commuter[], simulate:
       const fares = fareDays(clock.days, days) * dailyFares(state.simulation);
       clock = { days, balance: clock.balance + fares };
     },
-    addRoute(route) {
+    addRoute(route, otherStops) {
       const id = nextRouteId++;
-      changeRoutes([...state.routes, { ...route, id }]);
+      changeRoutes([...withStops(state.routes, otherStops), { ...route, id }]);
       return id;
     },
-    updateRoute(id, changes) {
+    updateRoute(id, changes, otherStops) {
       requireRoute(id);
       changeRoutes(
-        state.routes.map((route) => (route.id === id ? { ...route, ...changes, id } : route)),
+        withStops(state.routes, otherStops).map((route) => (route.id === id ? { ...route, ...changes, id } : route)),
       );
     },
     deleteRoute(id) {

@@ -24,10 +24,15 @@ const LOCAL_STREET = { carLanes: 2, sidewalk: 3.5 };
 const ARTERIAL_STREET = { carLanes: 4, sidewalk: 4 };
 const ARTERIAL_LINES = new Set([2, 5, 8]);
 
-/** How far each ring of buildings reaches from downtown, in blocks. Houses fill the rest. */
-const TOWER_RADIUS = 1.8;
-const MIDRISE_RADIUS = 3.1;
-const TOWNHOUSE_RADIUS = 4.3;
+/**
+ * Where the jobs are, in blocks from the northwest corner: downtown, and a smaller center across
+ * town. The numbers after that are how far each ring of buildings reaches from the middle.
+ * Houses fill the rest.
+ */
+const JOB_CENTERS = [
+  { column: 2.9, row: 3.1, towers: 1.5, midrises: 2.35, townhouses: 3.4 },
+  { column: 7.3, row: 7.2, towers: 1, midrises: 1.75, townhouses: 2.7 },
+];
 
 const PARK_CHANCE = 0.07;
 const PARKING_CHANCE = 0.28;
@@ -173,12 +178,15 @@ function createBlocks(
 }
 
 function pickBuildingKind(column: number, row: number, random: Random): BuildingKind {
-  const middle = (GRID_SIZE - 1) / 2;
   // The jitter keeps the rings from looking like perfect circles.
-  const distance = Math.hypot(column - middle, row - middle) + random.range(-0.4, 0.4);
-  if (distance < TOWER_RADIUS) return 'tower';
-  if (distance < MIDRISE_RADIUS) return 'midrise';
-  if (distance < TOWNHOUSE_RADIUS) return 'townhouse';
+  const jitter = random.range(-0.3, 0.3);
+  const isWithin = (ring: 'towers' | 'midrises' | 'townhouses') =>
+    JOB_CENTERS.some(
+      (center) => Math.hypot(column - center.column, row - center.row) + jitter < center[ring],
+    );
+  if (isWithin('towers')) return 'tower';
+  if (isWithin('midrises')) return 'midrise';
+  if (isWithin('townhouses')) return 'townhouse';
   return 'house';
 }
 

@@ -1,4 +1,5 @@
 import type { City, Rect } from '../city/types';
+import { usesLine } from '../simulation/summary';
 import { MAX_WALK_METERS } from '../simulation/tuning';
 import type { SimulationResult } from '../simulation/types';
 import type { OverlayLayer } from './overlay';
@@ -46,7 +47,8 @@ export function createHomeLayer(city: City, editedRouteId: () => number | null):
     if (editedColor) {
       simulation.trips.forEach(({ ride }, commuterId) => {
         // A home that is still flashing is drawn below, and stays lit once that is over.
-        if (ride?.routeId !== editedId || flashes.has(commuterId)) return;
+        if (!ride || editedId === null || !usesLine(ride, editedId)) return;
+        if (flashes.has(commuterId)) return;
         drawHome(ctx, homeOf(commuterId), editedColor, 1, 0, zoom);
       });
     }

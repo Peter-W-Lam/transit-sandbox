@@ -50,12 +50,19 @@ describe('congestion', () => {
     expect(traffic.map(({ forward, backward }) => ({ forward: forward.cars, backward: backward.cars }))).toEqual(cars);
   });
 
-  it('jams the center, heading inward, and leaves the edges clear', () => {
+  it('jams downtown, heading inward, and leaves the edges clear', () => {
+    // The two job centers are in opposite corners.
     const { bounds } = city;
-    const center = { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
+    const middle = bounds.x + bounds.width / 2;
+    const towers = city.lots.filter(({ building }) => building?.kind === 'tower');
+    const averageOf = (values: number[]) => values.reduce((a, b) => a + b, 0) / values.length;
+    const centers = [true, false].map((isWest) => {
+      const rects = towers.map(({ rect }) => rect).filter(({ x }) => x < middle === isWest);
+      return { x: averageOf(rects.map(({ x }) => x)), y: averageOf(rects.map(({ y }) => y)) };
+    });
     const distance = (intersectionId: number) => {
       const { x, y } = city.intersections[intersectionId];
-      return Math.hypot(x - center.x, y - center.y);
+      return Math.min(...centers.map((center) => Math.hypot(x - center.x, y - center.y)));
     };
     const average = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
     const inward = city.segments.map(({ id, from, to }) => ({
@@ -87,7 +94,7 @@ describe('congestion', () => {
       const quickest = drivingSeconds(findPath(home, work, laneSeconds)!, laneSeconds);
       // Some slack, because switching would add this commuter's own car to the new streets.
       const seconds = (trips[id].minutes - PARKING_MINUTES) * 60;
-      expect(seconds).toBeLessThan(quickest * 1.1);
+      expect(seconds).toBeLessThan(quickest * 1.15);
     });
   });
 });

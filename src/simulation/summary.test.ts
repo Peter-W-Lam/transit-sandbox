@@ -26,16 +26,18 @@ describe('trips', () => {
     for (const { mode, ride } of after.trips) {
       expect(ride !== null).toBe(mode === 'bus');
       if (!ride) continue;
-      const { stopIds } = ride.routeId === acrossTown.id ? acrossTown : downTown;
-      expect(stopIds).toContain(ride.fromStopId);
-      expect(stopIds).toContain(ride.toStopId);
-      expect(ride.fromStopId).not.toBe(ride.toStopId);
+      for (const { routeId, fromStopId, toStopId } of ride) {
+        const { stopIds } = routeId === acrossTown.id ? acrossTown : downTown;
+        expect(stopIds).toContain(fromStopId);
+        expect(stopIds).toContain(toStopId);
+        expect(fromStopId).not.toBe(toStopId);
+      }
     }
   });
 });
 
 describe('city summary', () => {
-  it('counts every rider on exactly one line', () => {
+  it('counts every rider on one line when the lines do not connect', () => {
     const onEachLine = [acrossTown, downTown].map(({ id }) => countRiders(after, id));
     expect(Math.min(...onEachLine)).toBeGreaterThan(0);
     expect(onEachLine[0] + onEachLine[1]).toBe(countRiders(after));

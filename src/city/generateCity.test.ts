@@ -32,6 +32,17 @@ describe('generateCity', () => {
     expect(reached.size).toBe(city.intersections.length);
   });
 
+  it('has a big downtown in the northwest and a smaller job center in the southeast', () => {
+    const towers = city.blocks.filter(({ lotIds }) =>
+      lotIds.some((id) => city.lots[id].building?.kind === 'tower'),
+    );
+    const northwest = towers.filter(({ column, row }) => column < 5 && row < 5);
+    const southeast = towers.filter(({ column, row }) => column >= 5 && row >= 5);
+    expect(northwest.length + southeast.length).toBe(towers.length);
+    expect(southeast.length).toBeGreaterThan(0);
+    expect(northwest.length).toBeGreaterThan(southeast.length);
+  });
+
   it('puts every lot right beside the street it opens onto', () => {
     for (const lot of city.lots) {
       const { rect } = lot;

@@ -2,7 +2,7 @@ import { createRandom, type Random } from './random';
 import type { City, Commuter, Lot } from './types';
 
 const DEFAULT_SEED = 11;
-const COMMUTER_COUNT = 500;
+const COMMUTER_COUNT = 600;
 
 /** How far each personal weight can stray from 1, up or down. */
 const WEIGHT_SPREAD = 0.35;
