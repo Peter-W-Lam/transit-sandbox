@@ -81,6 +81,19 @@ export const CROWDING = { strength: 2, power: 3 };
 /** Penalty for each minute the bus loses to traffic. This is what bus lanes would fix. */
 export const BUS_DELAY_UNRELIABILITY = 0.6;
 
+// Money. Fares are up with the rest of the bus numbers.
+
+/** Enough for one line across town with a few buses, and a little to spare. */
+export const STARTING_DOLLARS = 700;
+/** Paid once for each new stop. */
+export const STOP_DOLLARS = 50;
+/** Paid for each bus, and paid back when it is removed. */
+export const BUS_DOLLARS = 100;
+/** The third bus on a good line earns more than this, and the fourth usually doesn't. */
+export const BUS_DOLLARS_PER_DAY = 20;
+/** What the city chips in, so that a player in debt can always recover. */
+export const CITY_DOLLARS_PER_DAY = 40;
+
 // The day. Hours count up from the start of the day at 6 am, so 1 am is 25.
 
 /** How many real seconds each part of the day lasts. The rushes get the most. */

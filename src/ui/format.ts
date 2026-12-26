@@ -4,7 +4,14 @@ export function count(amount: number, one: string, many: string): string {
 
 /** Whole dollars, rounded down so that it never shows money the player doesn't have yet. */
 export function dollars(amount: number): string {
-  return `$${Math.floor(amount).toLocaleString('en-US')}`;
+  const whole = Math.floor(amount);
+  return `${whole < 0 ? '−' : ''}$${Math.abs(whole).toLocaleString('en-US')}`;
+}
+
+/** For money coming in or going out, such as +$146 or −$16. */
+export function signedDollars(amount: number): string {
+  const whole = Math.floor(amount);
+  return whole <= 0 ? dollars(whole) : `+${dollars(whole)}`;
 }
 
 /** Rounded down to 10 minutes, because the minutes go by too fast to read. Hours can pass 24. */

@@ -163,3 +163,14 @@
 .bus-fare output {
   min-width: 44px;
 }
+
+.bus-panel .bus-price {
+  margin-top: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.bus-loss {
+  color: #b3261e;
+}

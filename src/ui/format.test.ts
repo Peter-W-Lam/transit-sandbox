@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clockTime } from './format';
+import { clockTime, dollars, signedDollars } from './format';
 
 describe('clock time', () => {
   it.each([
@@ -11,5 +11,12 @@ describe('clock time', () => {
     [25.5, '1:30 am'],
   ])('shows hour %s as %s', (hour, expected) => {
     expect(clockTime(hour)).toBe(expected);
+  });
+});
+
+describe('money', () => {
+  it('puts the sign before the dollar sign', () => {
+    expect([1234.9, 0, -20].map(dollars)).toEqual(['$1,234', '$0', '−$20']);
+    expect([146, 0, -16].map(signedDollars)).toEqual(['+$146', '$0', '−$16']);
   });
 });

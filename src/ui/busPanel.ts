@@ -1,16 +1,25 @@
 import './busPanel.css';
 import type { BusRoute } from '../city/types';
+import { costOfLine, dailyLineProfit } from '../game/budget';
 import type { Game } from '../game/game';
 import { countRiders, dailyFares } from '../simulation/summary';
-import { FARE_DOLLARS } from '../simulation/tuning';
+import {
+  BUS_DOLLARS,
+  BUS_DOLLARS_PER_DAY,
+  FARE_DOLLARS,
+  STOP_DOLLARS,
+} from '../simulation/tuning';
 import type { SimulationResult } from '../simulation/types';
 import { isComplete } from '../tools/bus/lineShape';
 import { BUS_COUNT, type BusTool } from '../tools/busTool';
 import { element } from './element';
-import { count, dollars, fareText } from './format';
+import { count, dollars, fareText, signedDollars } from './format';
 
-/** Lists every bus line, and holds the fare and the controls for drawing and editing lines. */
-export function mountBusPanel(container: HTMLElement, game: Game, busTool: BusTool): void {
+/**
+ * Lists every bus line, and holds the fare and the controls for drawing and editing lines.
+ * Returns a function to call every frame, since what the player can afford changes with time.
+ */
+export function mountBusPanel(container: HTMLElement, game: Game, busTool: BusTool): () => void {
   const list = element('ul', { className: 'bus-lines' });
   const newLineButton = button('New line', () => busTool.startLine(), 'primary');
   const fare = createFareControl(game);
@@ -29,8 +38,8 @@ export function mountBusPanel(container: HTMLElement, game: Game, busTool: BusTo
   });
   container.append(panel);
 
-  const draftControls = createDraftControls(busTool);
-  const editControls = createEditControls(busTool);
+  const draftControls = createDraftControls(game, busTool);
+  const editControls = createEditControls(game, busTool);
   /** Changes with the lines and with the fare. */
   let shownSimulation: SimulationResult | null = null;
   let shownRouteId: number | null = null;
@@ -67,6 +76,14 @@ export function mountBusPanel(container: HTMLElement, game: Game, busTool: BusTo
   game.subscribe(update);
   busTool.subscribe(update);
   update();
+
+  let shownBalance = NaN;
+  return () => {
+    const balance = Math.floor(game.clock.balance);
+    if (balance === shownBalance) return;
+    shownBalance = balance;
+    shownControls?.update();
+  };
 }
 
 interface Controls {
@@ -83,7 +100,7 @@ function createLineItem(
   busTool: BusTool,
 ): HTMLElement {
   const riders = countRiders(simulation, route.id);
-  const income = dollars(dailyFares(simulation, route.id));
+  const profit = dailyLineProfit(simulation, route);
   const swatch = element('span', { className: 'bus-swatch' });
   swatch.style.background = route.color;
   const item = button('', () => busTool.editLine(route.id), 'bus-line');
@@ -91,10 +108,13 @@ function createLineItem(
   item.append(
     swatch,
     element('span', { className: 'bus-line-name', textContent: lineName(route) }),
-    element('span', {
-      className: 'bus-line-facts',
-      textContent: `${count(riders, 'rider', 'riders')} · ${income}/day`,
-    }),
+    element('span', { className: 'bus-line-facts' }, [
+      new Text(`${count(riders, 'rider', 'riders')} · `),
+      element('span', {
+        className: profit < 0 ? 'bus-loss' : '',
+        textContent: `${signedDollars(profit)}/day`,
+      }),
+    ]),
   );
   return element('li', {}, [item]);
 }
@@ -123,13 +143,17 @@ function createFareControl(game: Game): { root: HTMLElement; update(): void } {
   };
 }
 
-function createDraftControls(busTool: BusTool): Controls {
+function createDraftControls(game: Game, busTool: BusTool): Controls {
   const hint = element('p', { className: 'bus-hint' });
+  const price = element('p', { className: 'bus-price' });
+  const shortfall = element('p', { className: 'bus-loss' });
   const undo = button('Undo', () => busTool.undo());
   const finish = button('Finish', () => busTool.finishLine(), 'primary');
   const root = element('div', {}, [
     element('h3', { textContent: 'New line' }),
     hint,
+    price,
+    shortfall,
     element('div', { className: 'bus-actions' }, [
       undo,
       button('Cancel', () => busTool.close()),
@@ -145,19 +169,35 @@ function createDraftControls(busTool: BusTool): Controls {
       const { length } = work.line.intersectionIds;
       hint.textContent =
         length === 0
-          ? 'Click an intersection to start the line.'
+          ? `Click an intersection to start the line. Each stop costs ${dollars(STOP_DOLLARS)}.`
           : length === 1
             ? 'Click another intersection to run the line there.'
             : 'Keep clicking to go further. Click along the line to add or remove a stop. Click the end again to finish.';
+      const { stopIds } = work.line;
+      const busCount = BUS_COUNT.default;
+      const cost = costOfLine({ stopIds, busCount });
+      const isPriced = isComplete(work.line);
+      const stops = `${count(stopIds.length, 'stop', 'stops')} ${dollars(stopIds.length * STOP_DOLLARS)}`;
+      const buses = `${count(busCount, 'bus', 'buses')} ${dollars(busCount * BUS_DOLLARS)}`;
+      price.textContent = `${stops} + ${buses} = ${dollars(cost)}`;
+      price.hidden = !isPriced;
+      showShortfall(shortfall, game, isPriced ? cost : 0);
       undo.disabled = !busTool.canUndo;
-      finish.disabled = !isComplete(work.line);
+      finish.disabled = !isPriced || !game.canAfford(cost);
     },
   };
 }
 
-function createEditControls(busTool: BusTool): Controls {
+/** Says how much money is missing, or hides when there is enough. */
+function showShortfall(target: HTMLElement, game: Game, cost: number): void {
+  target.hidden = game.canAfford(cost);
+  target.textContent = `You're ${dollars(Math.ceil(cost - game.clock.balance))} short.`;
+}
+
+function createEditControls(game: Game, busTool: BusTool): Controls {
   const title = element('h3');
-  const stopCount = element('p', { className: 'bus-line-facts' });
+  const facts = element('p', { className: 'bus-line-facts' });
+  const refund = element('p', { className: 'bus-hint' });
   const busCount = element('output');
   const changeBusCount = (change: number) => {
     if (busTool.work.kind === 'edit') busTool.setBusCount(busTool.work.route.busCount + change);
@@ -175,17 +215,17 @@ function createEditControls(busTool: BusTool): Controls {
 
   /** Deleting can't be undone, so it takes a second click. */
   function setConfirming(isConfirming: boolean): void {
-    for (const control of [confirmDelete, keep]) control.hidden = !isConfirming;
+    for (const control of [confirmDelete, keep, refund]) control.hidden = !isConfirming;
     for (const control of [undo, askToDelete, done]) control.hidden = isConfirming;
   }
 
   const root = element('div', {}, [
     title,
-    stopCount,
+    facts,
     element('p', {
       className: 'bus-hint',
       textContent:
-        'Click off the line to extend or reroute it. Click along it to add or remove a stop. Click an end to shorten it.',
+        'Click off the line to extend or reroute it. Click along it to add or remove a stop. Click an end to shorten it. Removed stops aren’t refunded.',
     }),
     element('div', { className: 'bus-count' }, [
       element('span', { textContent: 'Buses' }),
@@ -193,6 +233,11 @@ function createEditControls(busTool: BusTool): Controls {
       busCount,
       more,
     ]),
+    element('p', {
+      className: 'bus-hint',
+      textContent: `${dollars(BUS_DOLLARS)} each, refunded if you remove it, plus ${dollars(BUS_DOLLARS_PER_DAY)} a day to run.`,
+    }),
+    refund,
     element('div', { className: 'bus-actions' }, [undo, askToDelete, done, keep, confirmDelete]),
   ]);
 
@@ -204,10 +249,14 @@ function createEditControls(busTool: BusTool): Controls {
       if (work.kind !== 'edit') return;
       const { route } = work;
       title.textContent = lineName(route);
-      stopCount.textContent = count(route.stopIds.length, 'stop', 'stops');
+      const fares = dollars(dailyFares(game.state.simulation, route.id));
+      const running = dollars(route.busCount * BUS_DOLLARS_PER_DAY);
+      const stops = count(route.stopIds.length, 'stop', 'stops');
+      facts.textContent = `${stops} · ${fares} fares − ${running} buses`;
+      refund.textContent = `You get ${dollars(route.busCount * BUS_DOLLARS)} back for its buses.`;
       busCount.textContent =String(route.busCount);
       fewer.disabled = route.busCount <= BUS_COUNT.min;
-      more.disabled = route.busCount >= BUS_COUNT.max;
+      more.disabled = route.busCount >= BUS_COUNT.max || !game.canAfford(BUS_DOLLARS);
       undo.disabled = !busTool.canUndo;
     },
   };

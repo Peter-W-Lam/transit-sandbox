@@ -5,6 +5,7 @@ import type { BusRoute } from '../../city/types';
 import { createGame } from '../../game/game';
 import { fareDays, timeOfDay, trafficLevel } from '../../simulation/dayCycle';
 import { simulate } from '../../simulation/simulate';
+import { dailyFares } from '../../simulation/summary';
 import { createBusMotion } from './busMotion';
 import { createTimetable } from './busTimetable';
 import { createFarePops } from './farePops';
@@ -71,8 +72,9 @@ describe('fare pops', () => {
       });
     }
     // The rest is still waiting at the stops.
-    expect(shown).toBeLessThanOrEqual(game.clock.balance);
-    expect(shown).toBeGreaterThan(game.clock.balance * 0.9);
+    const collected = fareDays(0, game.clock.days) * dailyFares(simulation);
+    expect(shown).toBeLessThanOrEqual(collected);
+    expect(shown).toBeGreaterThan(collected * 0.9);
   });
 });
 

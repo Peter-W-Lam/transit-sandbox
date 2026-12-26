@@ -1,10 +1,11 @@
 import './cityPanel.css';
+import { dailyBudget } from '../game/budget';
 import type { Game } from '../game/game';
-import { dailyFares, summarize, type CitySummary } from '../simulation/summary';
+import { summarize, type CitySummary } from '../simulation/summary';
 import { describeChange, type Change } from './change';
 import { createClockControls, setText } from './clockControls';
 import { element } from './element';
-import { dollars } from './format';
+import { dollars, signedDollars } from './format';
 
 interface Stat {
   label: string;
@@ -48,8 +49,13 @@ const STATS: Stat[] = [
  */
 export function mountCityPanel(container: HTMLElement, game: Game): () => void {
   const balance = element('span', { className: 'city-value' });
-  const income = element('span', { className: 'city-note' });
-  const incomeChange = element('span', { className: 'city-change' });
+  const profit = element('span', { className: 'city-profit' });
+  const profitChange = element('span', { className: 'city-change' });
+  const budgetLines = [
+    ['Fares', element('span')],
+    ['Buses', element('span')],
+    ['City funding', element('span')],
+  ] as const;
   const clock = createClockControls(game);
   const stats = STATS.map((stat) => {
     const value = element('span');
@@ -65,7 +71,13 @@ export function mountCityPanel(container: HTMLElement, game: Game): () => void {
   });
   const panel = element('section', { className: 'city-panel' }, [
     clock.root,
-    createItem('Fares collected', [balance, income, incomeChange]),
+    createItem('Money', [
+      balance,
+      element('span', {}, [profit, new Text(' '), profitChange]),
+      ...budgetLines.map(([label, amount]) =>
+        element('span', { className: 'city-budget' }, [new Text(label), amount]),
+      ),
+    ]),
     // These stay the same all day, so say which part of it they are about.
     element('h2', { textContent: 'At rush hour' }),
     ...stats.map(({ root }) => root),
@@ -78,18 +90,25 @@ export function mountCityPanel(container: HTMLElement, game: Game): () => void {
   container.append(panel);
 
   function update(): void {
-    const { simulation, comparedTo } = game.state;
+    const { routes, simulation, comparedTo } = game.state;
     const now = summarize(simulation);
-    const before = summarize(comparedTo);
+    const before = summarize(comparedTo.simulation);
     // Nothing to compare until the player's work on a line or the fare changes something.
-    const hasChanged = simulation !== comparedTo;
-    const [oldIncome, newIncome] = [comparedTo, simulation].map((result) =>
-      Math.floor(dailyFares(result)),
-    );
-    income.textContent = `+${dollars(newIncome)} a day`;
+    const hasChanged = simulation !== comparedTo.simulation;
+    const budget = dailyBudget(simulation, routes);
+    const oldProfit = dailyBudget(comparedTo.simulation, comparedTo.routes).profit;
+    profit.textContent = `${signedDollars(budget.profit)} a day`;
+    profit.dataset.tone = budget.profit < 0 ? 'bad' : 'same';
+    const [fares, buses, funding] = budgetLines.map(([, amount]) => amount);
+    fares.textContent = signedDollars(budget.fares);
+    buses.textContent = signedDollars(-budget.buses);
+    funding.textContent = signedDollars(budget.city);
     showChange(
-      incomeChange,
-      hasChanged ? describeChange(oldIncome, newIncome, 0, 'higher', '$') : null,
+      profitChange,
+      hasChanged
+        ? describeChange(Math.floor(oldProfit), Math.floor(budget.profit), 0, 'higher', '$')
+        : null,
+      true,
     );
     for (const { stat, value, note, change } of stats) {
       value.textContent = stat.value(now).toFixed(stat.decimals);
@@ -109,6 +128,7 @@ export function mountCityPanel(container: HTMLElement, game: Game): () => void {
   return () => {
     clock.update();
     setText(balance, dollars(game.clock.balance));
+    balance.dataset.tone = game.clock.balance < 0 ? 'bad' : 'same';
   };
 }
 
@@ -119,7 +139,9 @@ function createItem(label: string, children: Node[]): HTMLElement {
   ]);
 }
 
-function showChange(target: HTMLElement, change: Change | null): void {
-  target.textContent = change?.text ?? '';
+/** In brackets when it follows another number on the same line. */
+function showChange(target: HTMLElement, change: Change | null, isInline = false): void {
+  const text = change?.text ?? '';
+  target.textContent = text && isInline ? `(${text})` : text;
   target.dataset.tone = change?.tone ?? 'same';
 }

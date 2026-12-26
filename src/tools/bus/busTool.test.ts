@@ -1,15 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
 import { generateCity } from '../../city/generateCity';
 import { createGame } from '../../game/game';
+import { BUS_DOLLARS, STOP_DOLLARS } from '../../simulation/tuning';
 import type { Simulate } from '../../simulation/types';
 import { BUS_COUNT, createBusTool } from '../busTool';
 
 const city = generateCity();
 const at = (column: number, row: number) => row * 11 + column;
 
-function setUp() {
+function setUp(startingDollars = 100_000) {
   const simulate = vi.fn<Simulate>(() => ({ fare: 2, traffic: [], trips: [] }));
-  const game = createGame(city, [], simulate);
+  const game = createGame(city, [], simulate, startingDollars);
   const tool = createBusTool(game);
   const click = (column: number, row: number) => {
     const { x, y } = city.intersections[at(column, row)];
@@ -174,5 +175,41 @@ describe('lines that cross', () => {
     tool.editLine(routeId);
     click(10, 5);
     for (const { stopIds } of game.state.routes) expect(stopIds).toContain(at(9, 5));
+  });
+});
+
+describe('paying for lines', () => {
+  // Three stops and the buses a new line starts with.
+  const PRICE = 3 * STOP_DOLLARS + BUS_COUNT.default * BUS_DOLLARS;
+
+  it('keeps an unaffordable draft open instead of finishing it', () => {
+    const { game, tool, click } = setUp(PRICE - 1);
+    tool.startLine();
+    click(2, 5);
+    click(6, 5);
+    tool.finishLine();
+    expect(game.state.routes).toEqual([]);
+    expect(tool.work).toMatchObject({ kind: 'draft', line: { stopIds: [at(2, 5), at(4, 5), at(6, 5)] } });
+  });
+
+  it('charges for edits, refuses ones that cost too much, and refunds undone ones', () => {
+    const { game, tool, click } = setUp(PRICE + STOP_DOLLARS);
+    tool.startLine();
+    click(2, 5);
+    click(6, 5);
+    tool.finishLine();
+    expect(game.clock.balance).toBe(STOP_DOLLARS);
+
+    tool.editLine(game.state.routes[0].id);
+    click(3, 5);
+    expect(game.clock.balance).toBe(0);
+    const { stopIds } = game.state.routes[0];
+    click(5, 5);
+    expect(game.state.routes[0].stopIds).toEqual(stopIds);
+
+    tool.undo();
+    expect(game.clock.balance).toBe(STOP_DOLLARS);
+    expect(game.state.routes[0].stopIds).toEqual([at(2, 5), at(4, 5), at(6, 5)]);
+    expect(tool.canUndo).toBe(false);
   });
 });

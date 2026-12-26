@@ -132,6 +132,7 @@ function drawFrame(time: number): void {
   lastFrameTime = time;
   game.tick(Math.min(elapsed, MAX_STEP_SECONDS));
   updateCityPanel();
+  updateBusPanel();
 
   const pixelRatio = window.devicePixelRatio;
   if (mapNeedsDrawing) {
@@ -180,7 +181,7 @@ game.subscribe(useActiveTool);
 
 const ui = document.querySelector<HTMLElement>('#ui');
 if (!ui) throw new Error('Missing the #ui element');
-mountBusPanel(ui, game, busTool);
+const updateBusPanel = mountBusPanel(ui, game, busTool);
 const updateCityPanel = mountCityPanel(ui, game);
 
 showToolCursor();

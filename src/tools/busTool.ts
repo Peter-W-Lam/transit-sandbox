@@ -1,4 +1,5 @@
-import type { BusRoute } from '../city/types';
+import type { BusRoute, Point } from '../city/types';
+import { costOfChange, costOfLine } from '../game/budget';
 import type { Game } from '../game/game';
 import { drawLine, drawStops, lineSpacingAt, lineWidthAt } from '../rendering/drawRoutes';
 import { stopAtCrossings, stopsToShare } from './bus/crossings';
@@ -16,7 +17,7 @@ import { placeLines, placeUnfinishedLine, traceLine } from './bus/lineLayout';
 import { createRoadNetwork, nearestIntersection } from './bus/roadNetwork';
 import type { MapPointer, Tool } from './tool';
 
-export const BUS_COUNT = { min: 1, max: 20, default: 4 };
+export const BUS_COUNT = { min: 1, max: 20, default: 3 };
 
 /** How close a click must be to an intersection. The pixels matter when zoomed far out. */
 const CLICK_REACH = { meters: 45, pixels: 24 };
@@ -38,7 +39,10 @@ export interface BusTool extends Tool {
   /** Switches to this tool to change a finished route. */
   editLine(routeId: number): void;
   undo(): void;
-  /** Turns the draft into a route and closes the tool. Does nothing until it has two ends. */
+  /**
+   * Buys the draft and closes the tool. Does nothing until it has two ends and the player can
+   * afford it.
+   */
   finishLine(): void;
   setBusCount(count: number): void;
   deleteLine(): void;
@@ -55,8 +59,8 @@ export function createBusTool(game: Game): BusTool {
 
   let draft = EMPTY_LINE;
   let editedRouteId: number | null = null;
-  /** Earlier shapes of the draft or edited route, oldest first. */
-  let history: LineShape[] = [];
+  /** Earlier shapes of the draft or edited route, oldest first, and what leaving each one cost. */
+  let history: { line: LineShape; cost: number }[] = [];
   let hovered: number | null = null;
   /** What a click would do. Kept until the line or the hovered intersection changes. */
   let preview: { line: LineShape; hovered: number; next: LineShape | null } | null = null;
@@ -87,14 +91,30 @@ export function createBusTool(game: Game): BusTool {
     return game.state.routes.filter(({ id }) => id !== editedRouteId);
   }
 
-  function setLine(line: LineShape): void {
-    const { intersectionIds, stopIds } = line;
+  /** Drafts are free until they are finished. Changing a finished line has to be paid for now. */
+  function changeLine(next: LineShape): void {
+    const { intersectionIds, stopIds } = next;
+    const line = currentLine();
+    let cost: number | null = 0;
     if (editedRouteId === null) draft = { intersectionIds, stopIds };
     else {
-      const shared = stopsToShare(currentLine(), line, otherRoutes());
-      game.updateRoute(editedRouteId, { intersectionIds, stopIds }, shared);
+      const shared = stopsToShare(line, next, otherRoutes());
+      cost = game.updateRoute(editedRouteId, { intersectionIds, stopIds }, shared);
     }
+    if (cost === null) return;
+    history.push({ line: { intersectionIds: line.intersectionIds, stopIds: line.stopIds }, cost });
     notify();
+  }
+
+  /** What a click would add to the price of the draft, or charge for changing a finished line. */
+  function costOfClick(next: LineShape): number {
+    const { stopIds } = currentLine();
+    return costOfChange({ stopIds, busCount: 0 }, { stopIds: next.stopIds, busCount: 0 });
+  }
+
+  /** The price of the draft with the buses it starts out with. */
+  function costOfDraft(line: LineShape): number {
+    return costOfLine({ stopIds: line.stopIds, busCount: BUS_COUNT.default });
   }
 
   function previewClick(intersectionId: number): LineShape | null {
@@ -138,11 +158,15 @@ export function createBusTool(game: Game): BusTool {
     },
     undo() {
       const previous = history.pop();
-      if (previous) setLine(previous);
+      if (!previous) return;
+      if (editedRouteId === null) draft = previous.line;
+      else game.undoRouteChange(editedRouteId, previous.line, previous.cost);
+      notify();
     },
     finishLine() {
       const work = currentWork();
       if (work.kind !== 'draft' || !isComplete(work.line)) return;
+      if (!game.canAfford(costOfDraft(work.line))) return;
       const { intersectionIds, stopIds } = work.line;
       const shared = stopsToShare(EMPTY_LINE, work.line, game.state.routes);
       close();
@@ -178,8 +202,7 @@ export function createBusTool(game: Game): BusTool {
       }
       const next = previewClick(hovered);
       if (!next) return;
-      history.push(line);
-      setLine(next);
+      changeLine(next);
     },
     hover(pointer) {
       hovered = pointer && findIntersection(pointer);
@@ -281,6 +304,8 @@ export function createBusTool(game: Game): BusTool {
         work.kind === 'draft' && isComplete(line) && hovered === lastIntersection(line);
       if (!next && !isFinishing) return;
       const target = pointAt(hovered) ?? city.intersections[hovered];
+      const cost = next ? costOfClick(next) : 0;
+      const total = work.kind === 'draft' && next ? costOfDraft(next) : cost;
       ctx.beginPath();
       ctx.arc(target.x, target.y, width * 2.1, 0, Math.PI * 2);
       ctx.lineWidth = width * 0.9;
@@ -289,7 +314,33 @@ export function createBusTool(game: Game): BusTool {
       ctx.lineWidth = width * 0.45;
       ctx.strokeStyle = color;
       ctx.stroke();
+      if (cost > 0) drawPrice(ctx, target, cost, game.canAfford(total), zoom);
     },
   };
   return tool;
+}
+
+/** Shows what a click would cost, in red when it is more than the player can pay. */
+function drawPrice(
+  ctx: CanvasRenderingContext2D,
+  { x, y }: Point,
+  cost: number,
+  isAffordable: boolean,
+  zoom: number,
+): void {
+  ctx.save();
+  // From here on, units are screen pixels measured from the intersection.
+  ctx.translate(x, y);
+  ctx.scale(1 / zoom, 1 / zoom);
+  ctx.font = '700 14px system-ui, sans-serif';
+  // Centered above, so that it stays clear of the panels at both sides of the city.
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'bottom';
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = '#ffffff';
+  ctx.fillStyle = isAffordable ? '#23262d' : '#b3261e';
+  ctx.strokeText(`$${cost}`, 0, -14);
+  ctx.fillText(`$${cost}`, 0, -14);
+  ctx.restore();
 }
