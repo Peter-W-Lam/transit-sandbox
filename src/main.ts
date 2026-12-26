@@ -1,7 +1,7 @@
 import { generateCity } from './city/generateCity';
 import { generateCommuters } from './city/generateCommuters';
 import type { Point } from './city/types';
-import { createGame, type ToolName } from './game/game';
+import { createGame } from './game/game';
 import {
   applyCamera,
   fitCity,
@@ -14,21 +14,15 @@ import {
   type Viewport,
 } from './rendering/camera';
 import { createCityPainter } from './rendering/drawCity';
-import { createGrowthLayer } from './rendering/drawGrowth';
-import { createLightLayer } from './rendering/drawLight';
-import { createRouteLayer } from './rendering/drawRoutes';
-import { createSelectionLayer } from './rendering/drawSelection';
-import { createCarLayer, createCongestionLayer, MAX_STEP_SECONDS } from './rendering/drawTraffic';
+import { MAX_STEP_SECONDS } from './rendering/drawTraffic';
+import { createOverlayLayers } from './rendering/layers';
 import { attachMapInput } from './rendering/mapInput';
-import type { OverlayLayer } from './rendering/overlay';
 import { timeOfDay, trafficAt } from './simulation/dayCycle';
 import { simulate } from './simulation/simulate';
 import type { SimulationResult } from './simulation/types';
-import { createBusTool } from './tools/busTool';
-import { createInspectTool } from './tools/inspectTool';
 import type { MapPointer, Tool } from './tools/tool';
-import { mountBusPanel } from './ui/busPanel';
-import { mountCityPanel } from './ui/cityPanel';
+import { createTools } from './tools/tools';
+import { mountPanels } from './ui/panels';
 
 const map = getCanvas('map');
 const overlay = getCanvas('overlay');
@@ -61,9 +55,8 @@ function resize(): void {
 
 // Tools
 
-const busTool = createBusTool(game);
-const tools: Record<ToolName, Tool> = { inspect: createInspectTool(game), bus: busTool };
-let activeTool = tools[game.state.activeTool];
+const tools = createTools(game);
+let activeTool: Tool = tools[game.state.activeTool];
 
 function pointerAt(position: Point): MapPointer {
   return { ...screenToWorld(camera, viewport, position), metersPerPixel: 1 / camera.zoom };
@@ -95,16 +88,9 @@ function isTyping(target: EventTarget | null): boolean {
 
 const cityPainter = createCityPainter(game.state.city, game.state.parking);
 
-/** Bottom to top. */
-const layers: OverlayLayer[] = [
-  createLightLayer(),
-  createCongestionLayer(city),
-  createGrowthLayer(),
-  createRouteLayer(city),
-  createCarLayer(city),
-  createSelectionLayer(city),
-  (ctx, state, frame) => activeTool.draw?.(ctx, state, frame),
-];
+const layers = createOverlayLayers(city, (ctx, state, frame) =>
+  activeTool.draw?.(ctx, state, frame),
+);
 
 /** Traffic changes too slowly to see the difference between moments closer than this. */
 const TRAFFIC_UPDATE_HOURS = 0.05;
@@ -131,8 +117,7 @@ function drawFrame(time: number): void {
   const elapsed = lastFrameTime === null ? 0 : (time - lastFrameTime) / 1000;
   lastFrameTime = time;
   game.tick(Math.min(elapsed, MAX_STEP_SECONDS));
-  updateCityPanel();
-  updateBusPanel();
+  updatePanels();
 
   const pixelRatio = window.devicePixelRatio;
   if (mapNeedsDrawing) {
@@ -184,8 +169,7 @@ game.subscribe(() => {
 
 const ui = document.querySelector<HTMLElement>('#ui');
 if (!ui) throw new Error('Missing the #ui element');
-const updateBusPanel = mountBusPanel(ui, game, busTool);
-const updateCityPanel = mountCityPanel(ui, game);
+const updatePanels = mountPanels(ui, game, tools);
 
 showToolCursor();
 resize();
