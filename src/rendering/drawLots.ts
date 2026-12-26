@@ -10,9 +10,18 @@ const STALL = { width: 2.7, depth: 5.2, aisle: 6 };
 /** Below this zoom, windows on parked cars are too small to see. */
 const CAR_DETAIL_MIN_ZOOM = 5;
 
-export function drawLots(ctx: DrawingContext, lots: Lot[], zoom: number): void {
+/** Even a full parking lot has a few free stalls. */
+const FULL_LOT_SHARE = 0.86;
+
+/** `parkedShare` is how much of a parking lot's room is taken, from 0 to 1. */
+export function drawLots(
+  ctx: DrawingContext,
+  lots: Lot[],
+  zoom: number,
+  parkedShare: (lot: Lot) => number,
+): void {
   for (const lot of lots) drawGround(ctx, lot);
-  for (const lot of lots) drawParkedCars(ctx, lot, zoom);
+  for (const lot of lots) drawParkedCars(ctx, lot, zoom, parkedShare);
   drawTrees(ctx, lots);
   // Shadows go under every roof, so they only ever fall on the ground.
   drawBuildingShadows(ctx, lots);
@@ -133,10 +142,17 @@ function parkingStalls(lot: Lot): LotFrameRect[] {
   return stalls;
 }
 
-function drawParkedCars(ctx: DrawingContext, lot: Lot, zoom: number): void {
+function drawParkedCars(
+  ctx: DrawingContext,
+  lot: Lot,
+  zoom: number,
+  parkedShare: (lot: Lot) => number,
+): void {
   if (lot.use === 'parking') {
+    // Each stall has its own cutoff, so cars leave one by one as the lot empties.
+    const share = FULL_LOT_SHARE * parkedShare(lot);
     parkingStalls(lot).forEach((stall, index) => {
-      if (variation(lot.id, index) < 0.86) drawCarIn(ctx, lot, stall, index, zoom);
+      if (variation(lot.id, index) < share) drawCarIn(ctx, lot, stall, index, zoom);
     });
   } else if (lot.building?.kind === 'house' && variation(lot.id, 1) < 0.75) {
     const driveway = drivewayOf(lot);

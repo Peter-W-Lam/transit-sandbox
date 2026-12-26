@@ -18,11 +18,11 @@ export function createSelectionLayer(city: City): OverlayLayer {
   let tracedTrip: Trip | null = null;
   let route: Point[] = [];
 
-  return (ctx, { commuters, simulation, selectedCommuterId }, { time, zoom }) => {
+  return (ctx, { city: { lots }, commuters, simulation, selectedCommuterId }, { time, zoom }) => {
     if (selectedCommuterId === null) return;
     const { homeLotId, workLotId } = commuters[selectedCommuterId];
-    const home = city.lots[homeLotId];
-    const work = city.lots[workLotId];
+    const home = lots[homeLotId];
+    const work = lots[workLotId];
     const trip = simulation.trips[selectedCommuterId];
     if (trip !== tracedTrip) {
       tracedTrip = trip;

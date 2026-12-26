@@ -3,13 +3,15 @@ import { generateCity } from '../../city/generateCity';
 import { generateCommuters } from '../../city/generateCommuters';
 import type { Lot } from '../../city/types';
 import { createGame } from '../../game/game';
+import type { Trip } from '../../simulation/types';
 import { createInspectTool } from '../../tools/inspectTool';
 
 const city = generateCity();
 const commuters = generateCommuters(city);
+const everyoneDrives = commuters.map(() => ({ mode: 'car' }) as Partial<Trip> as Trip);
 
 function setUp() {
-  const game = createGame(city, commuters, () => ({ fare: 2, traffic: [], trips: [] }));
+  const game = createGame(city, commuters, () => ({ fare: 2, traffic: [], trips: everyoneDrives }));
   const tool = createInspectTool(game);
   const click = ({ rect }: Lot) =>
     tool.click?.({

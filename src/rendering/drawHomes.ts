@@ -27,9 +27,9 @@ export function createHomeLayer(city: City, editedRouteId: () => number | null):
   /** By commuter id. */
   const flashes = new Map<number, Flash>();
 
-  return (ctx, { commuters, routes, simulation }, { time, zoom }) => {
+  return (ctx, { city: { lots }, commuters, routes, simulation }, { time, zoom }) => {
     const colorOf = (routeId: number) => routes.find(({ id }) => id === routeId)?.color;
-    const homeOf = (commuterId: number) => city.lots[commuters[commuterId].homeLotId].rect;
+    const homeOf = (commuterId: number) => lots[commuters[commuterId].homeLotId].rect;
 
     if (simulation !== shownSimulation) {
       const switches = shownSimulation ? findSwitches(shownSimulation, simulation) : [];

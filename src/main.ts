@@ -14,6 +14,7 @@ import {
   type Viewport,
 } from './rendering/camera';
 import { createCityPainter } from './rendering/drawCity';
+import { createGrowthLayer } from './rendering/drawGrowth';
 import { createHomeLayer } from './rendering/drawHomes';
 import { createLightLayer } from './rendering/drawLight';
 import { createRouteLayer } from './rendering/drawRoutes';
@@ -93,12 +94,13 @@ function isTyping(target: EventTarget | null): boolean {
 
 // Drawing
 
-const paintCity = createCityPainter(city);
+const cityPainter = createCityPainter(game.state.city, game.state.parking);
 
 /** Bottom to top. */
 const layers: OverlayLayer[] = [
   createLightLayer(),
   createCongestionLayer(city),
+  createGrowthLayer(),
   createHomeLayer(city, () => (busTool.work.kind === 'edit' ? busTool.work.route.id : null)),
   createRouteLayer(city),
   createCarLayer(city),
@@ -137,7 +139,7 @@ function drawFrame(time: number): void {
   const pixelRatio = window.devicePixelRatio;
   if (mapNeedsDrawing) {
     mapNeedsDrawing = false;
-    paintCity(map.ctx, camera, viewport, pixelRatio);
+    cityPainter.paint(map.ctx, camera, viewport, pixelRatio);
   }
 
   const { ctx, canvas } = overlay;
@@ -178,6 +180,9 @@ window.addEventListener('keydown', (event) => {
 });
 window.addEventListener('resize', resize);
 game.subscribe(useActiveTool);
+game.subscribe(() => {
+  if (cityPainter.update(game.state.city, game.state.parking)) mapNeedsDrawing = true;
+});
 
 const ui = document.querySelector<HTMLElement>('#ui');
 if (!ui) throw new Error('Missing the #ui element');

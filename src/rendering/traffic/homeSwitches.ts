@@ -9,10 +9,13 @@ export interface HomeSwitch {
   stopId: number;
 }
 
-/** Everyone who started riding a line, moved to another one, or gave up on the bus. */
+/**
+ * Everyone who started riding a line, moved to another one, or gave up on the bus. People who
+ * only just arrived in the city count if they ride.
+ */
 export function findSwitches(before: SimulationResult, after: SimulationResult): HomeSwitch[] {
   return after.trips.flatMap(({ ride }, commuterId) => {
-    const oldLeg = before.trips[commuterId].ride?.[0];
+    const oldLeg = before.trips[commuterId]?.ride?.[0];
     const leg = ride?.[0];
     const stopId = (leg ?? oldLeg)?.fromStopId;
     if (stopId === undefined || leg?.routeId === oldLeg?.routeId) return [];

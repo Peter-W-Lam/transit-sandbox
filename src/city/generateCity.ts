@@ -203,7 +203,7 @@ function segmentOnSide(column: number, row: number, side: Side): number {
   }
 }
 
-interface Parcel {
+export interface Parcel {
   rect: Rect;
   frontage: Side;
 }
@@ -225,7 +225,7 @@ function splitIntoParcels(block: Rect, targetWidth: number, facesNorthSouth: boo
   return parcels;
 }
 
-function createBuilding(kind: BuildingKind, parcel: Parcel, random: Random): Building {
+export function createBuilding(kind: BuildingKind, parcel: Parcel, random: Random): Building {
   const lot = lotSize(parcel);
   const place = (along: number, back: number, width: number, depth: number) =>
     toWorldRect(parcel, { along, back, width, depth });
@@ -259,6 +259,11 @@ function createBuilding(kind: BuildingKind, parcel: Parcel, random: Random): Bui
         floors: random.integer(14, 40),
       };
   }
+}
+
+/** Every floor added up, in square meters. Bigger buildings hold more jobs. */
+export function floorArea({ building }: Lot): number {
+  return building ? building.footprint.width * building.footprint.height * building.floors : 0;
 }
 
 function plantBackyard(kind: BuildingKind, parcel: Parcel, random: Random): Tree[] {

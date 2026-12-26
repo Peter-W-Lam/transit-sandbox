@@ -70,6 +70,8 @@ export interface Lot {
   segmentId: number;
   building: Building | null;
   trees: Tree[];
+  /** Set on lots that were parking until they were built on during play. */
+  wasParking?: boolean;
 }
 
 export interface City {

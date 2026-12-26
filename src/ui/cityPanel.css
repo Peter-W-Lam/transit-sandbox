@@ -22,6 +22,10 @@
   flex-direction: column;
 }
 
+.city-item[hidden] {
+  display: none;
+}
+
 .city-label,
 .city-note,
 .city-suffix {

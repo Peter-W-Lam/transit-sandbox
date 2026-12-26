@@ -1,5 +1,6 @@
+import { floorArea } from './generateCity';
 import { createRandom, type Random } from './random';
-import type { City, Commuter, Lot } from './types';
+import type { City, Commuter, FactorScores, Lot } from './types';
 
 const DEFAULT_SEED = 11;
 const COMMUTER_COUNT = 600;
@@ -15,14 +16,19 @@ export function generateCommuters(city: City, seed = DEFAULT_SEED): Commuter[] {
     random,
   ).slice(0, COMMUTER_COUNT);
   const pickWorkplace = createWorkplacePicker(city, random);
-  const weight = () => random.range(1 - WEIGHT_SPREAD, 1 + WEIGHT_SPREAD);
 
   return homes.map((home, id) => ({
     id,
     homeLotId: home.id,
     workLotId: pickWorkplace().id,
-    weights: { time: weight(), cost: weight(), comfort: weight(), reliability: weight() },
+    weights: randomWeights(random),
   }));
+}
+
+/** What one commuter cares about, a little differently from everyone else. */
+export function randomWeights(random: Random): FactorScores {
+  const weight = () => random.range(1 - WEIGHT_SPREAD, 1 + WEIGHT_SPREAD);
+  return { time: weight(), cost: weight(), comfort: weight(), reliability: weight() };
 }
 
 function createWorkplacePicker(city: City, random: Random): () => Lot {
@@ -33,10 +39,6 @@ function createWorkplacePicker(city: City, random: Random): () => Lot {
     const target = random.range(0, total);
     return workplaces[runningTotals.findIndex((runningTotal) => target < runningTotal)];
   };
-}
-
-function floorArea({ building }: Lot): number {
-  return building ? building.footprint.width * building.footprint.height * building.floors : 0;
 }
 
 function shuffle<Item>(items: Item[], random: Random): Item[] {
